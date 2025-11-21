@@ -1,0 +1,42 @@
+[
+    {
+        "code": "cs.IR",
+        "name": "Information Retrieval"
+    },
+    {
+        "code": "cs.DS",
+        "name": "Data Structures and Algorithms"
+    },
+    {
+        "code": "cs.AI",
+        "name": "Artificial Intelligence"
+    },
+    {
+        "code": "cs.CV",
+        "name": "Computer Vision"
+    },
+    {
+        "code": "cs.LG",
+        "name": "Machine Learning"
+    },
+    {
+        "code": "cs.CL",
+        "name": "Computation and Language"
+    },
+    {
+        "code": "cs.HC",
+        "name": "Human-Computer Interaction"
+    },
+    {
+        "code": "cs.DB",
+        "name": "Databases"
+    },
+    {
+        "code": "cs.NE",
+        "name": "Neural and Evolutionary Computing"
+    },
+    {
+        "code": "cs.DC",
+        "name": "Distributed, Parallel, and Cluster Computing"
+    }
+]
