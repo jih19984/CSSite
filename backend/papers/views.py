@@ -1,4 +1,5 @@
-from rest_framework import viewsets, filters
+import logging
+from rest_framework import viewsets, filters, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
@@ -10,6 +11,9 @@ from .serializers import (
     PaperDetailSerializer,
     PaperSummarySerializer
 )
+from .utils import generate_summary
+
+logger = logging.getLogger(__name__)
 
 
 class PaperViewSet(viewsets.ReadOnlyModelViewSet):
@@ -57,30 +61,81 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['get'], url_path='summary')
     def get_summary(self, request, pk=None):
         """
-        난이도별 요약 조회
+        난이도별 요약 조회 (Lazy Loading)
+
         GET /api/papers/{id}/summary?level=basic
+
+        1. DB에 요약이 있으면 즉시 반환
+        2. 없으면 LLM으로 생성 후 DB에 저장하고 반환
         """
         paper = self.get_object()
         level = request.query_params.get('level', None)
 
+        # 레벨 파라미터 검증
         if not level:
             return Response(
-                {'error': 'level parameter is required (basic, intermediate, advanced)'},
-                status=400
+                {
+                    'error': 'level parameter is required',
+                    'valid_levels': ['basic', 'intermediate', 'advanced']
+                },
+                status=status.HTTP_400_BAD_REQUEST
             )
 
         if level not in ['basic', 'intermediate', 'advanced']:
             return Response(
-                {'error': 'Invalid level. Must be one of: basic, intermediate, advanced'},
-                status=400
+                {
+                    'error': f'Invalid level: {level}',
+                    'valid_levels': ['basic', 'intermediate', 'advanced']
+                },
+                status=status.HTTP_400_BAD_REQUEST
             )
 
+        # 1. DB에서 캐시된 요약 조회
         try:
-            summary = PaperSummary.objects.get(paper=paper, level=level)
-            serializer = PaperSummarySerializer(summary)
+            summary_obj = PaperSummary.objects.get(paper=paper, level=level)
+            logger.info(f"Cache hit for paper {paper.id}, level {level}")
+            serializer = PaperSummarySerializer(summary_obj)
             return Response(serializer.data)
+
         except PaperSummary.DoesNotExist:
-            return Response(
-                {'error': f'Summary not found for level: {level}'},
-                status=404
-            )
+            # 2. 캐시 미스 - LLM으로 요약 생성
+            logger.info(f"Cache miss for paper {paper.id}, level {level}. Generating...")
+
+            try:
+                # LLM 요약 생성
+                generated_content = generate_summary(
+                    title=paper.title,
+                    summary=paper.summary,
+                    level=level
+                )
+
+                # DB에 저장 (캐싱)
+                summary_obj = PaperSummary.objects.create(
+                    paper=paper,
+                    level=level,
+                    content=generated_content
+                )
+
+                logger.info(f"Successfully generated and cached summary for paper {paper.id}, level {level}")
+
+                serializer = PaperSummarySerializer(summary_obj)
+                return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+            except ValueError as e:
+                # 유효성 검증 오류
+                logger.error(f"Validation error: {str(e)}")
+                return Response(
+                    {'error': str(e)},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            except Exception as e:
+                # LLM API 호출 실패 등
+                logger.error(f"Failed to generate summary: {str(e)}")
+                return Response(
+                    {
+                        'error': '요약 생성에 실패했습니다. 잠시 후 다시 시도해주세요.',
+                        'detail': str(e)
+                    },
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                )
