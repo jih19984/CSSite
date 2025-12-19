@@ -1,0 +1,67 @@
+from rest_framework import serializers
+from .models import Paper, Category, Topic, PaperSummary
+
+
+class CategorySerializer(serializers.ModelSerializer):
+    """카테고리 Serializer"""
+
+    class Meta:
+        model = Category
+        fields = ['code', 'name']
+
+
+class TopicSerializer(serializers.ModelSerializer):
+    """토픽 Serializer"""
+
+    class Meta:
+        model = Topic
+        fields = ['id', 'name']
+
+
+class PaperListSerializer(serializers.ModelSerializer):
+    """논문 목록용 Serializer (간략한 정보)"""
+
+    category = serializers.CharField(source='category.code', read_only=True)
+    topics = serializers.StringRelatedField(many=True, read_only=True)
+
+    class Meta:
+        model = Paper
+        fields = [
+            'id',
+            'title',
+            'authors',
+            'summary',
+            'published_at',
+            'category',
+            'topics',
+        ]
+
+
+class PaperDetailSerializer(serializers.ModelSerializer):
+    """논문 상세 정보용 Serializer"""
+
+    category = CategorySerializer(read_only=True)
+    topics = TopicSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Paper
+        fields = [
+            'id',
+            'title',
+            'authors',
+            'summary',
+            'url',
+            'published_at',
+            'category',
+            'topics',
+            'created_at',
+            'updated_at',
+        ]
+
+
+class PaperSummarySerializer(serializers.ModelSerializer):
+    """난이도별 요약 Serializer"""
+
+    class Meta:
+        model = PaperSummary
+        fields = ['paper_id', 'level', 'content']
