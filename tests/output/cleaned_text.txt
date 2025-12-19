@@ -1,0 +1,717 @@
+TARA: Simple and Efficient T ime A ware R etrieval
+Adaptation of MLLMs for Video Understanding
+Piyush Bagad
+University of OxfordAndrew Zisserman
+University of Oxford
+Abstract
+Our objective is to build a general time-aware video-text
+embedding model for retrieval. To that end, we propose a
+simple and efficient recipe, dubbed TARA (Time Aware Re-
+trieval Adaptation), to adapt Multimodal LLMs (MLLMs)
+to a time-aware video-text embedding model without using
+any video data at all. For evaluating time-awareness in re-
+trieval, we propose a new benchmark with temporally op-
+posite (chiral) actions as hard negatives and curated splits
+for chiral and non-chiral actions. We show that TARA
+outperforms all existing video-text models on this chiral
+benchmark while also achieving strong results on standard
+benchmarks. Furthermore, we discover additional bene-
+fits of TARA beyond time-awareness: (i) TARA embeddings
+are negation-aware as shown in NegBench benchmark that
+evaluates negation in video retrieval, (ii) TARA achieves
+state of the art performance on verb and adverb under-
+standing in videos. Overall, TARA yields a strong, versatile,
+time-aware video-text embedding model with state of the art
+zero-shot performance.
+1. Introduction
+The amount of video content on the Internet continues to
+grow rapidly with over 3M videos uploaded on YouTube
+every single day. Efficiently analyzing, organizing and
+searching through such scale is a necessity. Text provides
+a concise and efficient interaction layer between users and
+large-scale video content. Thus, developing reliable and
+performant video-text models forretrievalis crucial. Fur-
+thermore, it is also equally important to gauge how well
+a retrieval system performs across various aspects of the
+video such as objects, scene context, motion and tem-
+poral dynamics. These aspects can be coarsely catego-
+rized as:staticproperties (objects, scene, etc) anddynamic
+properties (motion, visual change, etc). It is well estab-
+lished that most video-text models suffer fromstatic bi-
+ases,i.e., they tend to focus disproportionally on static
+properties [10, 16, 44, 83, 92] – a problem they inherit
+LLM……Video tokensSumarize the video in a word:Videoembedding
+(a) EOL prompt to extract embeddings from MLLM(b) Recipe for Time Aware Retrieval Adaptation (TARA) 
+A man places snack on deskA man puts food on tableA man takes food off dish
+A dog isgoing for a walkA small b/w dog is swimming in waterA dog is swimming
+Multimodal embedding space
+Puttingsomething on the table …
+After TARABefore TARA
+Turningthe camera upwards while filming …
+After TARABefore TARAFigure 1. (a) MLLMs (M) can be prompted to output a video
+embedding using Explicit One-word Limitation prompt [36]. (b)
+Given thatMprojects video/text into a common space, we adapt
+it contrastively solely on text triplets. By including time-aware
+triplets (shown with a clock), we achieve strong zero-shot retrieval
+particularly on time-sensitive queries. Below we show retrieval
+results for two queries where time ordering is important. Best
+viewed by zooming in.
+from the large-scale video-text training datasets [7, 11, 56].
+This static bias is also present in most retrieval bench-
+marks [3, 13, 80]. In this work, our objective is to develop
+video-text models that focus equally on dynamic properties,
+1arXiv:2512.13511v1  [cs.CV]  15 Dec 2025in other words, make them moretime-aware.
+But what is time-awareness in the context of video re-
+trieval? First, we are interested in queries that involve some
+sort of temporal description. Second, we want to retrieve
+videos that aretemporally consistentwith the query among
+a set of videos that share similar spatial contexts but differ
+exactly in how they vary over time. Consider an example
+query, “climbing up a ladder”. We want to retrieve videos
+that show a person climbing up a ladder and not those of
+someone climbing down a ladder. For accurate retrieval, a
+video-text model needs to output embeddings that encode
+how things change over time in a video (going up/down)
+rather than only focusing on the spatial context (person,
+ladder). Recent prior work [5] refers to such temporally
+antonymous action pairs aschiral actions, and we adopt that
+term here. While [5] studies pure video embedding models
+that can distinguish such actions, we extend this notion to
+studychiral text-to-video retrievalin a zero-shot setting.
+Multimodal Large Language Models (MLLMs) are
+now dominating other methods on visual question-
+answering [17] and captioning [69], recently MLLMs have
+also been adapted for retrieval by carefully extracting em-
+beddings from the last layer [36, 55, 81]. Since MLLMs in-
+gest tokens across multiple frames together, we expect the
+LLM to be able to model fine-grained temporal dependen-
+cies and possibly encode the visual change we care about.
+Thus, we follow this line of work to build a time-aware re-
+trieval model. Jiang et al. [36] demonstrated that by us-
+ing a prompt that encourages the model to summarize an
+image into a single embedding and training contrastively
+on text alone achieves strong performance on image-text
+retrieval tasks. We build on this idea and adapt a strong
+base model (e.g., Tarsier-7B [69]) for video-text retrieval
+bytraining on text alone. We devise a simple automatic
+procedure to generate time-aware hard negative sentences.
+These are composed with standard text samples and the
+model is trained with contrastive loss where two similar
+sentences are pulled closer and (temporally) dissimilar ones
+are pushed apart. We call this recipe Time-Aware Retrieval
+Adaptation (TARA). TARA is simple, intuitive and efficient
+– on 8 RTX A6000 GPUs, it takes less than an hour to train.
+Does this result in time-sensitivity? Through evaluation
+on multiple benchmarks (chiral actions [5], RTime [24],
+verb-adverb recognition [22, 57]), we establish that TARA
+results in strong time-aware embeddings outperforming all
+competing modelswithout training on video data. Further-
+more, TARA also demonstrates remarkable performance
+gains on several tasks beyond time-awareness. It shows
+superior understanding ofnegationin queries even beating
+models fine-tuned for negation. It also shows strong zero-
+shot ability to recognize temporal parts of speech like verbs
+and adverbs. Finally, we also check TARA’s performance
+on the standard 10 video retrieval and classification datasetsthat are part of MMEB-v2 benchmark [55]. It not only re-
+tains the performance of its base model, in fact it boosts it
+to beat all competing zero-shot models.
+2. Related Work
+Time awareness in video benchmarks.Early video un-
+derstanding focused on action recognition with datasets like
+UCF [65], HMDB [42] and retrieval with MSRVTT [80],
+DiDeMo [2]. The dominance of MLLMs has prompted
+a suite of benchmarks for question-answering (QA) [47,
+58, 78] and captioning [12, 69, 81]. However, the com-
+munity has repeatedly discovered that most of these do
+not actually test for time; a single frame or an orderless
+set of frames can solve them [10, 14, 16, 32, 45, 83, 93].
+Most de-facto video retrieval datasets like MSRVTT [80]
+or MSVD [13] also face this issue. Meta-benchmarks
+like MMEB-v1/v2 [37, 55] also likely inherit this issue
+as they are comprised of the same datasets. Recent ef-
+forts [16, 63, 83] aim to address this issue for video QA
+tasks. Similar time-aware benchmarks for retrieval are
+rare [24, 76]. We build on a recent dataset based onchi-
+ral actions(temporally opposite actions) [5] and repurpose
+it for retrieval using text descriptions of actions. Unlike Du
+et al. [24], this dataset is not built artificially by reversing the
+arrow of time of videos but instead mines existing datasets
+(SSv2 [29], EPIC [19], Charades [64]) for chiral actions.
+Our benchmark helps quantify time-awareness in video re-
+trieval models.
+Time-awareness in video retrieval models.Time has been
+creatively used as a source of self-supervision: space-time
+jigsaw [41], time arrow [77], time order [28, 84], speed [8],
+tracking [33, 66], contrasting temporal views [20, 59, 62],
+cycle consistency in time [25] or explicitly modeling tempo-
+ral dynamics [15, 34, 86]. But these are usually pure video
+models without attachment to text. For video retrieval,
+early methods [7, 49, 56, 79] explored dual encoder mod-
+els trained contrastively on large-scale datasets [7, 30, 56].
+The generalizability of CLIP [60] prompted a deluge of
+work on adapting it for videos [54]. However, most of
+these methods do not explicitly model time [82]. Even if
+there is explicit temporal modeling [53, 70, 73], the result-
+ing embeddings are not necessarily time-aware (as we shall
+show), perhaps, due to (i) training objectives [85], (ii) de-
+ficient text encoders [39, 40] or (iii) static-biased training
+datasets [7, 11]. This has pushed the community towards
+exploring highly performant MLLMs for retrieval tasks.
+Adapting MLLMs for retrieval.We have witnessed a
+staggering rise in the abilities of open MLLMs on im-
+age [6, 21, 90] and video tasks [6, 69, 75]. A key benefit
+of open models is that we can analyze and use the hidden
+representations within the MLLM for retrieval. This has
+led to a new exciting area of adapting MLLMs as universal
+encoders [36, 50, 55, 87, 88]. However, as also reflected
+2in benchmarks for MLLMs like MMEB-v1/v2 [55], the fo-
+cus is still on images and static-biased video understanding.
+There is some work on video retrieval,e.g. [51, 55, 81] to
+fine-tune MLLMs on a combination of video-text datasets
+and text-only datasets. However, much like video-only
+datasets [10, 44], these training datasets also suffer from fo-
+cusing on static-biases over temporal awareness. In contrast
+to prior work, we achieve stronger time-sensitivity by text-
+only fine-tuning with augmented time-aware samples in the
+train dataset [27]. We include a thorough review of work on
+extracting embeddings from MLLMs in Sec. 3.1.
+3. TARA: Time Aware Retrieval Adaptation
+Our goal is to build a video-text modelF(v,t)that com-
+putes a similarity score between videovand text descrip-
+tiont. We can useFfor retrieval (or classification) by rank-
+ing similarity scores between queryq(e.g., text query) and
+candidatesc n,∀n(e.g., gallery of videos).
+Instead of using a separate encoder for each modality as
+in CLIP, we follow a recent line of work [36, 55, 81, 87] by
+embedding both the video and text under the same model,
+an MLLMM. Letf M(.)denote a function to extract an
+embedding out ofM. Then,
+F(v,t) :=f M(v)T.fM(t).(1)
+WhileMcan take any combination of video/text, it is only
+trained to generate text. Hence, the challenge is two-fold:
+(i) designf M, and (ii) fine-tuneMsuch thatf Moutputs a
+time-aware embedding.
+In the following, we first review background literature on
+training (M)LLMs on text alone for retrieval across modali-
+ties in Sec. 3.1. Then, in Sec. 3.2, we describe how we adapt
+this idea to obtain time-aware video embeddings given a
+carefully chosen training set, and in Sec. 3.3 we describe
+how we construct such a training dataset with time-aware
+text samples.
+3.1. Review: extracting embeddings from LLMs
+Jiang et al. [35] showed that by passing a careful prompt to
+an LLM (e.g., “This sentence: [text] means
+in one word:”, where[text]is a placeholder for
+the sentence) one can extract single token sentence embed-
+dings. The idea is to encourage the LLM to condense the se-
+mantic meaning of the sentence into the hidden state of the
+next token, which is used as the sentence embedding. This
+is termed an ‘Explicit One-word Limitation’ (EOL) prompt.
+In our notation, this EOL extraction process representsf M,
+andMis the LLM in this case. To achieve this single token
+sentence embedding capability,Mis fine-tuned with a Di-
+rect Preference Optimization (DPO) [61] inspired objective
+where similar sentence pairs are preferred over dissimilar
+sentence pairs.
+Extract verb-object
+Time reversal
+Is temporal?
+“#C C takes the pot off the cooker”droppot“#C C drops the pot on the cooker”Replace subject
+“The cook takes the pot off the cooker”Figure 2.Pipeline to extract time-aware hard negatives.Given
+a caption from Ego4D, we extract verb-object to verify if it ischi-
+ral. If so, we prompt an LLM to generate a time-aware hard nega-
+tive and replace the anonymized subject with a realistic one.
+More recently, E5-V by Jiang et al. [36] extended this
+idea to embed images, texts or their combination using a
+separate EOL prompt for each modality. They show that
+such EOL prompts dissolve the modality gap [48] between
+image and text embedding spaces. This enables them to
+obtain one token embedding for images,i.e.f M(image),
+while trainingMsolely on text samples. Unlike [35] that
+used RL to train the LLM on text pairs, [36] used simpler
+contrastive learning on text triplets.
+Formally, for a triplet(t i,t+
+i,t−
+i)wheret+
+iis a positive
+match for the anchort i, andt−
+ia negative match.
+Lcon.(M) =−log
+e⟨ti,t+
+i⟩/τ
+P
+je⟨ti,t+
+j⟩/τ+e⟨ti,t−
+j⟩/τ
+,(2)
+where⟨., .⟩denotes cosine similarity. In [36], the model is
+trained on the NLI dataset [27] with 275K sentence triplets
+with “entailment” pairs as positives and “contradiction”
+pairs as hard negatives.
+3.2. Adapting MLLMs for videos
+We extend this idea by [36] to obtain time-awarevideo-text
+embeddings. Our key insight is that the kinds of positives
+and hard-negatives used during training will reflect the ca-
+pabilities of the resulting embeddings. For example, if the
+the positive sentence shares synonymous nouns with the an-
+chor while the hard negative has antonymous nouns, then
+the resulting embeddings would be good at distinguishing
+samples by the noun objects they contain. Thus, we investi-
+gate the following question:Can we engineer triplets such
+that the resulting embeddings are time-sensitive?So, for
+example, they are able to distinguish chiral action pairs, as
+in [5].
+To this end, we construct a small text training dataset
+such that the positives share the actions with the anchor,
+whilst the negatives have temporally opposite actions. Note,
+recent and concurrent work by Xu et al. [81] and Liu et al.
+[51] also use the EOL prompt idea for fine-tuning with text-
+only data for video tasks. We differ in using a much smaller
+dataset augmented with time-aware triplets.
+33.3. Time aware text dataset construction
+Text triplets in NLI [27] include an anchor, a positive (by
+entailment) and a hard negative (by contradiction). Con-
+sider the first example shown in Tab. 1. The positive shares
+the part “child walking on concrete ledge” with the anchor
+while the negative differs on “crawling on sandy ledge”.
+Imagine these were captions of three videos. A single frame
+showing the depicted situations would suffice in recogniz-
+ing the positive as being closer to the anchor with no need
+for temporal understanding.
+To address this static bias, we design the following pro-
+cess to generate triplets withtemporalhard-negatives. For
+this, we use the captions in the Ego4D dataset [30] as our
+starting point, since it has a large, diverse collection of ac-
+tions. It includes everyday actions,e.g. dropping something
+or picking something up, that feature the chiral verbs that
+we care about. In total, Ego4D has 5.3M clips with 1.6M
+unique short text captions. We proceed in two steps: first,
+mining the chiral verbs from the Ego4D captions to obtain
+anchors and positives, and then generating the time-aware
+hard negatives.
+1. Mining chiral verbs in Ego4D.First, we generate a list
+of chiral action verbs by prompting the Claude-4 LLM [4]
+to generate as many chiral pairs as possible. This gener-
+ates a set of 532 chiral pairs. Then, we mine the Ego4D
+captions for any that contain these chiral verbs: we use
+thespacylibrary to extract the main verb and object in
+each caption sentence. Then, we select a subset of captions
+that feature a chiral verb (e.g.,opening/closing,pick-up/put-
+down,etc.) based on the generated set. For each anchor
+caption that consists of verb-object pair(v, o), all other cap-
+tions that feature a similar verb-object pair serve as the pos-
+itives. Below, we explain how we automatically generate
+hard-negatives.
+2. Generating time-aware hard negatives.An overview
+of how time-sensitive hard negatives are constructed is
+shown in Fig. 2. For each anchor caption with a chiral
+verb, because there exists an antonym verb, we can use
+the linguistic skills of LLMs to generate the correspond-
+ing antonym caption. Specifically, we prompt Qwen3-1.7B
+to generate a temporal antonym caption for the given cap-
+tion while retaining the rest of the context. This generated
+sentence serves as our time-aware hard negative.
+3. Subject replacement.Since Ego4D captions are
+anonymized,e.g. “#C C” denotes camera wearer, we re-
+place it with a plausible subject (e.g., “A man”) by prompt-
+ing an LLM. Note that we make sure that the subject gener-
+ally remains the same for a given triplet.
+A few samples are given Tab. 1. See Supplemental for
+more details and examples. We samplen=9000static-
+biased triplets from NLI andn=1000triplets from our time-
+aware Ego4D subset. The time-aware subset comprises
+v=35chiral verb pairs.t(Anchor)t+(Positive)t−(Hard negative)
+NLI: 9,000 triplets (90%)
+A little child walking
+on a concrete ledge.A small child takes
+steps along the con-
+crete.A little girl crawls on
+her hands and knees
+along a sandy ledge.
+A small black and
+white dog is swim-
+ming in water.A dog is swimming. A dog is going for a
+walk.
+A young couple kiss-
+ing by a bike rake.There are people
+showing affection.The people are
+sleeping.
+Ego4D time-aware samples: 1,000 triplets (10%)
+A man puts the food
+on the dishA man puts a snack
+in the panA man takes the food
+off the dish
+The lady closes the
+container with its
+cover.The lady closes the
+container on the ta-
+ble.The lady opens the
+container with its
+cover.
+The bartender puts
+the bottle downThe bartender puts
+bottle on sink topThe bartender picks
+up the bottle
+The student removes
+her left hand from
+the book on the ta-
+ble.The woman removes
+her hand from the
+wool.The student places
+her left hand on the
+book on the table.
+ples from NLI focus on static bias (corresponding videos can be
+distinguished by single frame), Ego4D samples focus on temporal
+actions. Words marked in blue represent synonymous parts while
+those in red represent the antonymous parts of the sentence. More
+samples are given in the supplementary.
+Composition of static and temporal triplets.For train-
+ing we use triplets from the NLI [27] dataset together with
+those constructed from Ego4D. We intend the triplets from
+the NLI to provide the model with static understanding
+while those from our Ego4D time-aware triplets to provide
+better temporal understanding. Sample triplets from NLI
+and our time-aware ones are shown in Tab. 1. Notice how
+the hard negatives in NLI are visually so dissimilar that one
+can distinguish them with a single frame or without any
+temporal modeling. In contrast, by using chiral verbs in
+Ego4D, our time-aware triplets need the model to ignore the
+spatial context and focus on the temporal context. We find
+that using only 9K samples from NLI augmented with 1K
+samples from Ego4D produces a strong time-aware model.
+4. Chirality in Action: Retrieval Benchmark
+Recently, Bagad and Zisserman [5] proposed a benchmark,
+Chirality in Action(CiA), to probe time-sensitivity of video
+embeddings using chiral actions,i.e., actions that are tem-
+porally opposite in nature such as“opening” vs.“closing
+door”or“folding”vs“unfolding paper”. Distinguishing
+between such actions requires the video to encode temporal
+change in a video. However, the CiA evaluation is based
+onclassificationby training linear probes for each chiral
+4action pair. In contrast, we repurpose the dataset for zero-
+shot video-to-text and text-to-videoretrieval. We call this
+theCiA-Retreivalbenchmark. While it is similar in spirit to
+the “RTime” [24], we do not artificially reverse the arrow of
+time. Thus, all our videos are physically plausible.
+Datasets.We use the same three datasets: SSv2, EPIC
+and Charades from [5]. SSv2 has 1430 videos (16 chiral
+pairs), EPIC has 3108 videos (66 pairs) and Charades has
+5498 videos (28 pairs). Examples retrieval scenarios are
+shown in Fig. 1 with samples sourced from SSv2. Note the
+datasets cover both ego- and exo-centric camera viewpoints.
+Splits.As usual, we consider botht→vandv→tsettings.
+For each, we have three splits: (i)chiral: the gallery consists
+of only temporally opposite samples, (ii)Non-chiral: con-
+sists of all samples except the chiral opposites, and (iii)All:
+consists of all samples. (i) is the most time-sensitive setting
+while (ii) is least time-sensitive and (iii) balances both.
+Metrics.Forv→tsetting, we considerR@1as the pri-
+mary metric since we need to measure if the best matching
+text is selected for the given video. Fort→v, an example
+in the chiral setup is: given “opening door”, one needs to
+rank videos in the gallery consisting of videos of opening
+or closing door. In such a case, we care about the overall
+ranking and not just the top matched video. Thus, fort→v,
+we consider mAP as the primary metric.
+5. Experiments
+We evaluate the TARA model on a diverse set of retrieval
+and classification tasks in a zero-shot manner,i.e., the
+model is trained once on our NLI dataset augmented with
+time-aware samples and then evaluated on all downstream
+tasks (without fine-tuning). First, in line with our main ob-
+jective, we test the time-awareness of TARA in Sec. 5.1. We
+also include thorough ablations on our design choices. Sec-
+ond, in Sec. 5.2, we demonstrate that TARA shows a strong
+understanding of negation in queries outperforming models
+fine-tuned for this task. Third, in Sec. 5.3, we show that
+TARA also exhibits impressive understanding of verbs and
+adverbs in videos. Finally, in Sec. 5.4, we also test TARA
+on some standard benchmarks (video tasks in MMEB-v2,
+standard retrieval and classification tasks).
+Implementation details.By default, we use Tarsier-
+7B [69] as the base model and fine-tune it on the dataset
+detailed in Sec. 3.3. In the ablation study, we also experi-
+ment with other base models and show TARA’s generality.
+We only fine-tune the LLM weights and freeze the vision
+and projection networks. We train for 2 epochs with batch
+size of 768 and base learning rate2e−5. On 8 Nvidia RTXA6000 GPUs, it takes less than an hour to train TARA. Dur-
+ing inference, if not stated otherwise, we useF=16uni-
+formly spaced frames in the video.
+5.1. Time-awareness
+Brief takeaway: TARA produces time-sensitive
+video-text embeddings as demonstrated by strong
+zero-shot performance on two benchmarks: our pro-
+posedCiA-Retrieval[5] andReversed in Time[24].
+CiA-Retrieval.We evaluate TARA’s time-awareness on
+our benchmark introduced in Sec. 4. In Tab. 2, we report re-
+sults on theChiralsplit andAllsplit which includes both
+chiral and non-chiral samples in the gallery. We do not
+show results onNon-chiralsplit to save space but it is in-
+cluded in the Supplemental. We compare with (a) dual-
+encoder models like CLIP, (b) directly extracting the last
+token embeddings out of MLLMs, (c) other retrieval adap-
+tation recipes like CaRe [81]. Across all datasets and splits,
+TARA comprehensively outperforms all models, especially
+in the most time-sensitive setting ofChiralretrieval. On av-
+erage, TARA beats the second best model (CaRe) on ‘chi-
+ral’ split by+17.2points and on ‘all’ split by+13.0points
+while being trained on just4%of the data used by CaRe.
+Reversed in Time.On the recent RTime [24] benchmark,
+TARA also outperforms all competing models (even those
+fine-tuned on RTime) in retrieving forward/reverse videos
+for a given caption. Results are tabulated in Tab. 3.
+Ablation study.For ablation experiments, we report in
+Tab. 4 the metrics for chiral splits in SSv2 as the base
+model and training data are varied. We make the follow-
+ing remarks: (i) Tarsier-7B is the strongest base model but
+TARA improves all base models substantially. (ii) With Tar-
+sier fixed, we vary the dataset to show that including time-
+aware (/clock) Ego4D samples helps (see rows 2, 4). Here, for
+fair comparison in the NLI-only setting, we replace the 1K
+rows from Ego4D with 1K samples from NLI. (iii) Replac-
+ing anonymized subjects with realistic subjects in Ego4D
+captions also helps (see rows 3, 4).
+Video embeddings on CiA.We also compare the video
+embeddings from TARA with those from strong video en-
+coders of the probing benchmark proposed in [5]. TARA
+video embeddings achieve new state-of-the-art performance
+beating the LiFT embedding (developed in [5]) by +7.1
+points.
+5SSv2 EPIC Charades
+t→v v→t t→v v→t t→v v→t
+Method/f⌢lder-⌢pen(M)/filmChiral All Chiral All Chiral All Chiral All Chiral All Chiral All
+Chance - - 50.0 3.1 50.0 3.1 50.0 3.1 50.0 3.1 50.0 3.1 50.0 3.1
+Dual encoder models
+CLIP (avg.) [60] - - 52.0 12.7 52.1 5.9 51.0 7.0 54.1 5.0 48.4 6.5 51.5 5.5
+DINO.txt [38] - - 52.1 13.1 52.3 5.5 50.6 6.0 53.5 8.3 50.7 10.1 51.5 7.6
+XCLIP [53] - - 54.7 16.8 52.4 5.3 49.1 4.5 53.0 2.4 49.0 7.6 51.2 3.9
+ViCLIP [73] - - 50.8 16.2 51.4 6.2 51.4 7.9 54.0 5.1 49.5 8.8 51.2 6.8
+Perception Enc. [9] - - 50.1 17.2 51.8 7.4 48.5 1.8 53.9 2.8 51.3 7.2 52.0 4.8
+InternVideo 2 [74] - - 52.5 20.6 51.6 10.9 48.3 8.8 53.9 9.6 50.7 11.9 51.8 10.0
+MLLMs zero-shot
+Qwen2VL-7B [71] - - 60.2 17.3 58.4 9.0 53.7 9.6 55.3 7.7 55.9 8.1 53.7 6.5
+Qwen2.5VL-7B [6] - - 67.6 20.6 63.7 12.6 55.4 9.5 56.9 6.4 55.8 11.1 54.5 7.4
+MLLMs with fine-tuning
+VLM2Vec-V2 [55] 1.7✓58.8 15.9 55.8 8.9 49.4 12.9 53.8 8.7 53.5 10.5 53.2 8.1
+LAMRA [51] 1.4✗55.3 7.8 54.2 10.3 53.7 9.0 13.2 7.9 52.1 11.3 53.0 9.1
+GVE-7B [31] 13.0✓53.4 4.0 52.5 7.3 54.7 7.3 53.8 4.6 54.2 10.2 51.9 4.1
+E5-V [36] 0.3✗52.6 14.7 51.2 5.3 57.1 6.5 53.8 3.1 48.9 7.1 50.9 4.4
+ArrowRL [83] 0.02✓67.5 22.5 66.4 14.3 55.7 9.6 57.5 6.3 57.1 12.2 56.0 8.1
+CaRe [81] 0.3✗66.4 23.7 63.9 23.8 62.3 16.9 58.3 14.3 56.1 12.9 52.8 9.8
+TARA (Ours) 0.01 ✗ 85.1 47.8 84.0 32.8 77.3 30.6 76.8 19.7 71.8 29.9 68.3 18.8
+we report mAP and forv→t, we report R@1. ‘Chiral’ denotes retrieving from a gallery of temporally antonymous samples
+while ‘All’ denotes a gallery that includes chiral and non-chiral samples./f⌢lder-⌢pendenotes size of the training dataset (in millions)
+and/filmdenotes whether or not videos were used during retrieval adaptation.
+RTime (Binary) Accuracy
+Method T2V V2T
+Zero-shot
+Singularity [44] 48.7 49.9
+Internvideo2-1B 50.0 51.0
+Qwen2VL 56.3 62.3
+Qwen2.5VL 53.4 66.6
+Tarsier 64.9 65.0
+Tarsier + TARA 71.6 71.3
+Fine-tuned on RTime
+CLIP4Clip [52] 49.8 49.8
+UMT [46] 51.2 51.3
+UMT-Neg [24] 54.5 54.2
+ArrowR-Qwen2 [83] 57.1 68.8
+ArrowRL-Qwen2.5 [83] 55.6 69.6
+[24]. This is loosely similar to our ‘Chiral’ retrieval setting but a
+negative video is obtained by reversing the arrow of time of a pos-
+itive video. TARA outperforms even models fine-tuned on RTime.
+5.2. Negation understanding
+Brief takeaway: TARA shows strong negation un-
+derstanding onNegBencheven outperforming fine-
+tuned models.Chiral
+Base model Fine-tuning datasetv→t t→v
+Tariser-7B - 76.4 73.9
+Tarsier-7B NLI 81.8 78.5
+Tarsier-7B NLI +/clockEgo4D w/o subj. 84.1 82.9
+Tarsier-7B NLI +/clockEgo4D 85.1 84.0
+Qwen2VL-7B - 60.2 58.4
+Qwen2VL-7B NLI +/clockEgo4D 70.1 72.7
+InternVL2-8B - 58.5 61.1
+InternVL2-8B NLI +/clockEgo4D 66.9 67.6
+CaRe-S1 - 52.2 53.0
+CaRe-S2 NLI-275K 66.4 63.9
+CaRe-S1 NLI +/clockEgo4D 71.8 72.7
+split of SSv2 as we vary the base MLLM and training data. Here,
+NLI denotes the subset of 9K samples that we use./clock-Ego4D
+denotes 1K time-aware samples drawn from Ego4D. In row 3,
+“w/o subj.” denotes Ego4D samples where we do not replace the
+anonymized subjects with realistic subject values.
+Recently, Alhamoud et al. [1] showed that de-facto
+vision-language models do not understand negation in
+queries while retrieving images/videos. On their proposed
+6closing the cerealbox …
+EPIC
+put down potatopeeler …
+EPIC
+pick-up sponge …
+EPIC
+taking laptop from somewhere …
+Charades
+After TARABefore TARA
+sults for various queries with base MLLM (Tarsier-7B)before
+(left) andafter(right) TARA fine-tuning. Since it is hard to
+see key details, we highlight the part of the video that depicts
+the desired action. TARA improves understanding of chiral ac-
+tions where one needs to distinguish between similar looking tem-
+porally opposite action videos. Kindly zoom in to view details
+clearly.
+NegBenchbenchmark, we evaluate TARA on both text-to-
+image (COCO) and text-to-video (MSRVTT) retrieval with-
+/without negation in queries. As shown in Tab. 6, on both
+datasets, TARA zero-shot outperforms even models specif-
+ically fine-tuned for negation understanding.
+5.3. Verb and adverb sensitivity
+Brief takeaway: TARA shows strong a zero-shot
+ability to recognize verbs and adverbs which often
+require time-sensitive understanding (e.g., in distin-
+guishing“walking slowly/quickly”).
+To test verb understanding, we evaluate TARA on theChiral actions
+Video embedding SSv2 EPIC Charades Avg.
+DINOv2 (concat.) 79.7 74.1 65.8 73.2
+SigLIP2 (concat.) 76.8 74.7 67.8 73.1
+VideoMAE 80.3 70.5 59.1 70.0
+InternVideo 2.5 80.0 70.9 62.8 71.2
+Video JEPA 85.4 70.8 57.1 71.1
+Video JEPA 2 78.4 66.1 57.0 67.2
+CaRe 85.7 76.7 64.2 75.5
+LiFT 86.6 75.5 69.5 77.2
+Tarsier 7B + TARA (Ours) 90.8 85.1 76.9 84.3
+probe video embeddings from TARA on the CiA benchmark [5].
+It beats the previous state of the art: LiFT as well as large video
+encoders like VJEPA.
+Model Fine-tune data R@5 (↑) R-Neg@5 (↑)
+(a)COCO
+CLIPNone 54.8 48.0
+CC12M 58.8 54.5
+CC12M-NegCap 58.5 57.8
+CC12M-NegFull 54.2 51.9
+NegCLIP [1]None 68.7 64.4
+CC12M 70.2 66.0
+CC12M-NegCap 68.6 67.5
+CC12M-NegFull 69.0 67.0
+Tarsier None 57.4 45.6
+Tarsier + TARA Ours 72.6 68.7
+(b)MSR-VTT
+CLIPNone 50.6 45.8
+CC12M 53.7 49.9
+CC12M-NegCap 54.1 53.5
+CC12M-NegFull 46.9 43.9
+NegCLIP [1]None 53.7 51.0
+CC12M 56.4 52.6
+CC12M-NegCap 56.5 54.6
+CC12M-NegFull 54 51.5
+Tarsier None 55.7 49.7
+Tarsier + TARA Ours 69.0 68.7
+in queries. TARA (zero-shot) beats strong baselines in [1].
+verb-focused subset of Kinetics proposed by Momeni et al.
+[57] and the verb-noun annotations in EPIC-Kitchens [19].
+Given a video, the task is to choose the correct verb phrase
+from a given set of choices. Results are given in Tab. 7.
+TARA zero-shot outperforms all its competitors, particu-
+larly VFC [57] which is trained with hard-negative verbs.
+For adverb understanding, we use the benchmark proposed
+in Doughty and Snoek [22]. Since adverbs co-occur with
+verbs, the task is, given a video and an action verb, select
+the correct adverb between two choices (the correct adverb
+7Method Kinetics-Verbs EPIC (Verb + Noun)
+Chance 1.0 0.03
+CLIP [60] 67.4 1.8
+DINO.txt [38] 65.8 1.4
+VFC [57] 57.1 -
+CaRe [81] 72.2 3.6
+TARA (Ours) 73.0 6.1
+ing methods on recognizing verb phrases zero-shot on Kinetics-
+Verbs [57] and EPIC [19].
+and its antonym). For example, given a video of a person
+“walking”, one needs to select if the walking is “slow/fast”.
+We encode the video together with the action verb in a sin-
+gle prompt. We provide the full prompt used in the sup-
+plemental. Likewise, for text, we represent the verb-adverb
+by including them together in a sentence. See supplemental
+for details. Results are shown in Tab. 8. TARA zero-shot
+exceeds the semi-supervised model in [22].
+Method Fine-tuned on V ATEX MSRVTT
+Chance - 50.0 50.0
+Action Modifiers [23] H2M+VTX(20%) 64.2 -
+AM w/ pseudo-labels [22] H2M+VTX(20%) 67.5 65.0
+AM w/ pseudo-labels [22]. . .+ MSRVTT 67.5 70.5
+TARA (Ours) - 73.2 75.3
+baselines trained specially on adverb recognition. H2M denotes
+adverb subset of HowTo100M, VTX that of V ATEX. Here, 20%
+is the % of labelled data used while the rest of the dataset uses
+pseudo-labels [22].
+5.4. Standard benchmarks
+Brief takeaway: On the video classification and re-
+trieval subsets of the MMEB-v2 benchmark, TARA
+outperforms all competing models.
+We also evaluate on standard video benchmarks for
+classification and retrieval. We use the Massive Multi-
+modal Embedding Benchmark (MMEB-v2) [55]. For re-
+trieval, MMEB-v2 is made up of subsets of 5 datasets:
+MSRVTT [80], MSVD [13], DiDeMo [3], YouCook2 [89]
+and V ATEX [72] with 9,421 videos in total. For classifica-
+tion, subsets of Kinetics-700 [11], SSv2 [29], HMDB [42],
+UCF [65] and Breakfast [43] with a total video count
+of 4,433 are used. The results are tabulated in Tab. 9.
+We compare with top multimodal embedding models [55,
+87] including recently proposed thinking-augmented re-
+trieval [18] and training-free prompting based retrieval [91].
+TARA outperforms all competing methods. [18, 91] are
+complementary approaches to TARA and can be combinedwith TARA to improve performance at test time.
+Model Classification Retrieval
+# of Datasets→5 5
+ColPali v1.3 (3B) [26] 26.7 21.6
+GME (7B) [87] 37.4 28.4
+LamRA-Qwen2.5 (7B) [51] 32.9 23.2
+VLM2Vec-Qwen2VL (7B) [37] 39.1 29.0
+VLM2Vec-V2 (7B) [55] 45.9 27.6
+Think-Then-Embed-7B [18] 57.5 38.0
+FreeRet (Qwen2VL-7B) [91] 63.2 39.3
+TARA (Tarsier-7B) 63.7 43.1
+TARA beats all competing zero-shot methods on both tasks.
+6. Conclusion and Discussion
+In this paper, we propose a simple and efficient recipe,
+TARA, to adapt a Multimodal LLM for time-sensitive video
+retrieval. Building on prior work on image-text retrieval,
+TARA is trained on text triplets alone with a contrastive ob-
+jective. The composition of the text triplets is engineered to
+have time-aware samples as well as static-biased samples.
+Time-aware text triplets are automatically generated based
+on a subset of captions in Ego4D. TARA is trained on only
+10K samples in less than an hour on 8 RTX A6000 GPUs.
+As a benchmark for time-sensitivity in video retrieval, we
+repurpose theChirality in Action(CiA) dataset by [5].
+TARA achieves state-of-the-art results on time-aware
+video retrieval on CiA as well as on an existing benchmark,
+Reversed in Time[24]. Beyond time-awareness, TARA
+shows strong understanding of negation in queries as mea-
+sured on NegBench [1] and also demonstrates solid under-
+standing of verbs-adverbs [22, 57]. TARA also outperforms
+all competing models on standard video retrieval and clas-
+sification tasks as measured on MMEB-v2 [55].
+It is an intriguing finding of this paper that instilling
+time-awareness into a model benefits multiple other re-
+trieval tasks that are seemingly time-unaware. It is evidence
+that training sets and training methods would benefit from
+more time-sensitive data, and that ‘a little time-awareness
+goes a long way’. Indeed, since TARA works well across
+different base MLLMs, it opens up the possibility of incor-
+porating complementary advances across the LLM space
+(reasoning models, test-time optimization, mixture of ex-
+perts,etc.).
+While training on text alone is a strength of TARA, in-
+vestigating ways of including videos (and other modalities)
+in the train set to obtain a truly universal encoder remains
+an interesting avenue for future research. Likewise, ex-
+ploring ways of using TARA in a two-stage (retrieval-and-
+reranking) setup should further boost performance.
+8Acknowledgments.This research is funded by the EP-
+SRC Programme Grant VisualAI EP/T028572/1, and a
+Royal Society Research Professorship RSRP\R\241003.
+We are also grateful for funding from Toshiba Research. We
+thank Ashish Thandavan for support with infrastructure.
