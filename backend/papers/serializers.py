@@ -65,3 +65,24 @@ class PaperSummarySerializer(serializers.ModelSerializer):
     class Meta:
         model = PaperSummary
         fields = ['paper_id', 'level', 'content']
+
+
+class RecommendedPaperSerializer(serializers.ModelSerializer):
+    """추천 논문용 Serializer (유사도 스코어 포함)"""
+
+    category = serializers.CharField(source='category.code', read_only=True)
+    topics = serializers.StringRelatedField(many=True, read_only=True)
+    similarity_score = serializers.FloatField(read_only=True)
+
+    class Meta:
+        model = Paper
+        fields = [
+            'id',
+            'title',
+            'authors',
+            'summary',
+            'published_at',
+            'category',
+            'topics',
+            'similarity_score',  # 코사인 유사도 (0~1)
+        ]
