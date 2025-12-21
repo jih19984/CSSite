@@ -1,0 +1,17 @@
+from django.urls import path
+from rest_framework_simplejwt.views import TokenRefreshView
+from . import views
+
+urlpatterns = [
+    # JWT 인증
+    path('register/', views.RegisterView.as_view(), name='register'),
+    path('login/', views.login_view, name='login'),
+    path('logout/', views.logout_view, name='logout'),
+    path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+
+    # 사용자 프로필
+    path('me/', views.me_view, name='me'),
+
+    # Google OAuth
+    path('google/', views.google_auth_view, name='google_auth'),
+]
