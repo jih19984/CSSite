@@ -27,5 +27,7 @@ urlpatterns = [
     path('redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
 
     # API 엔드포인트
-    path('api/', include('papers.urls')),
+    path('api/auth/', include('users.urls')),
+    path('api/papers/', include('papers.urls')),
+    path('api/videos/', include('videos.urls')),
 ]

@@ -27,252 +27,172 @@ backend/
 ├── bookmarks/           # 북마크 관리
 │   └── models.py
 ├── requirements.txt     # Python 패키지
+├── Dockerfile           # Docker 이미지 빌드 설정
+├── .dockerignore        # Docker 빌드 제외 파일
+├── entrypoint.sh        # 컨테이너 시작 스크립트
 ├── .env.example         # 환경 변수 예시
 └── manage.py
 ```
 
-## 데이터베이스 모델
-
-### User
-- 이메일 기반 인증
-- Google OAuth 로그인
-- 프로필 정보 (name, picture)
-
-### Paper
-- 논문 메타데이터 (제목, 저자, 요약, URL, 출판일)
-- 카테고리 (ForeignKey to Category)
-- 토픽 (ManyToMany to Topic)
-- 임베딩 벡터 (1536차원, pgvector)
-
-### Category
-- 논문 분류 카테고리 (cs.AI, cs.CV 등)
-
-### Topic
-- 논문 주제 태그 (Transformer, BERT 등)
-
-### PaperSummary
-- 난이도별 요약 (basic, intermediate, advanced)
-
-### Review
-- 논문 리뷰 (평점 1-5, 코멘트)
-- 유니크 제약: 사용자당 논문 1개 리뷰
-
-### Bookmark
-- 논문 북마크
-- 유니크 제약: 사용자당 논문 1개 북마크
-
-## 설치 및 실행
+## 빠른 시작 (Docker 사용)
 
 ### 1. 사전 요구사항
 
-- Python 3.10+
-- Docker & Docker Compose
+- Docker 및 Docker Compose 설치
 - Git
 
-### 2. 저장소 클론
+### 2. 프로젝트 클론
 
 ```bash
 git clone <repository-url>
-cd cssite/backend
+cd cssite
 ```
 
-### 3. 가상환경 생성 및 활성화
+### 3. 환경 변수 설정
 
 ```bash
-# Windows
-python -m venv venv
-venv\Scripts\activate
-
-# macOS/Linux
-python3 -m venv venv
-source venv/bin/activate
-```
-
-### 4. 패키지 설치
-
-```bash
-pip install -r requirements.txt
-```
-
-### 5. 환경 변수 설정
-
-```bash
-# .env.example을 .env로 복사
+# 루트 디렉토리에서
 cp .env.example .env
-
-# .env 파일 편집하여 실제 값 입력
-# - GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
-# - OPENAI_API_KEY
-# - GMS_KEY
 ```
 
-### 6. PostgreSQL + pgvector 실행
+`.env` 파일을 열어 다음 값들을 설정:
+- `SECRET_KEY`: Django 시크릿 키 (프로덕션에서는 반드시 변경)
+- `JWT_SECRET_KEY`: JWT 토큰 시크릿 키 (프로덕션에서는 반드시 변경)
+- `GOOGLE_CLIENT_ID`: Google OAuth 클라이언트 ID
+- `GOOGLE_CLIENT_SECRET`: Google OAuth 클라이언트 시크릿
+- `OPENAI_API_KEY`: OpenAI API 키 (임베딩 생성용)
+- `GMS_KEY`: SSAFY GMS 키 (선택사항)
 
-프로젝트 루트에서 Docker Compose 실행:
+### 4. Docker 컨테이너 시작
 
+#### Windows
 ```bash
-cd ..
+scripts\dev-setup.bat
+```
+
+#### Linux/Mac
+```bash
+chmod +x scripts/dev-setup.sh
+./scripts/dev-setup.sh
+```
+
+또는 수동으로:
+```bash
+# 컨테이너 빌드 및 시작
 docker-compose up -d
+
+# 마이그레이션 (entrypoint에서 자동 실행)
+docker-compose exec backend python manage.py migrate
+
+# 슈퍼유저 생성
+docker-compose exec backend python manage.py createsuperuser
 ```
 
-데이터베이스 상태 확인:
+### 5. 접속
 
-```bash
-docker ps
-docker logs cssite_postgres
-```
-
-### 7. 마이그레이션
-
-```bash
-cd backend
-python manage.py makemigrations
-python manage.py migrate
-```
-
-### 8. 슈퍼유저 생성 (선택사항)
-
-```bash
-python manage.py createsuperuser
-```
-
-### 9. 개발 서버 실행
-
-```bash
-python manage.py runserver
-```
-
-서버가 `http://127.0.0.1:8000/`에서 실행됩니다.
-
-## API 문서
-
-API 명세는 `/docs/api.md`를 참조하세요.
-
-주요 엔드포인트:
-
-- `GET /api/papers/` - 논문 목록
-- `GET /api/papers/{id}/` - 논문 상세
-- `POST /api/auth/google/` - Google OAuth 로그인
-- `POST /api/reviews/` - 리뷰 작성
-- `POST /api/bookmarks/` - 북마크 추가
-- `POST /api/recommend/` - 논문 추천
-
-## 데이터 초기화
-
-fixtures 데이터를 데이터베이스에 로드:
-
-```bash
-# 카테고리 데이터 로드
-python manage.py loaddata categories
-
-# 논문 데이터 로드 (별도 스크립트 작성 필요)
-python manage.py load_papers
-```
+- **백엔드 API**: http://localhost:8000
+- **Swagger API 문서**: http://localhost:8000/swagger/
+- **ReDoc API 문서**: http://localhost:8000/redoc/
+- **Admin 페이지**: http://localhost:8000/admin/
 
 ## 개발 가이드
 
-### 새로운 앱 추가
+### Docker 명령어
 
 ```bash
-python manage.py startapp app_name
-```
-
-`config/settings.py`의 `INSTALLED_APPS`에 추가:
-
-```python
-INSTALLED_APPS = [
-    ...
-    'app_name',
-]
-```
-
-### 모델 변경 시
-
-```bash
-python manage.py makemigrations
-python manage.py migrate
-```
-
-### 테스트 실행
-
-```bash
-python manage.py test
-```
-
-## pgvector 사용 예시
-
-```python
-from papers.models import Paper
-from pgvector.django import CosineDistance
-
-# 유사 논문 검색
-target_paper = Paper.objects.get(id=1)
-similar_papers = Paper.objects.annotate(
-    distance=CosineDistance('embedding', target_paper.embedding)
-).order_by('distance')[:10]
-```
-
-## 환경 변수
-
-| 변수명 | 설명 | 기본값 |
-|--------|------|--------|
-| SECRET_KEY | Django 시크릿 키 | - |
-| DEBUG | 디버그 모드 | True |
-| DB_NAME | 데이터베이스 이름 | cssite |
-| DB_USER | 데이터베이스 사용자 | postgres |
-| DB_PASSWORD | 데이터베이스 비밀번호 | postgres |
-| DB_HOST | 데이터베이스 호스트 | localhost |
-| DB_PORT | 데이터베이스 포트 | 5432 |
-| GOOGLE_CLIENT_ID | Google OAuth 클라이언트 ID | - |
-| GOOGLE_CLIENT_SECRET | Google OAuth 클라이언트 시크릿 | - |
-| OPENAI_API_KEY | OpenAI API 키 | - |
-| GMS_KEY | SSAFY GMS 키 | - |
-
-## 문제 해결
-
-### PostgreSQL 연결 오류
-
-```bash
-# Docker 컨테이너 재시작
-docker-compose down
+# 컨테이너 시작
 docker-compose up -d
 
 # 로그 확인
-docker logs cssite_postgres
+docker-compose logs -f backend
+
+# 컨테이너 재시작
+docker-compose restart backend
+
+# 컨테이너 중지
+docker-compose down
+
+# 컨테이너 중지 및 볼륨 삭제 (데이터베이스 초기화)
+docker-compose down -v
+
+# Django shell 접속
+docker-compose exec backend python manage.py shell
+
+# 마이그레이션 생성
+docker-compose exec backend python manage.py makemigrations
+
+# 마이그레이션 적용
+docker-compose exec backend python manage.py migrate
+
+# 테스트 실행
+docker-compose exec backend python manage.py test
 ```
 
-### pgvector 확장 오류
+## Hot Reload
+
+Docker 환경에서도 코드 변경 시 자동으로 재시작됩니다.
+- `./backend` 디렉토리가 컨테이너의 `/app`에 마운트되어 있습니다.
+- Django의 `runserver` 명령어가 자동으로 변경사항을 감지합니다.
+
+## 데이터베이스
+
+### pgvector 확장
+
+이 프로젝트는 벡터 검색을 위해 pgvector 확장을 사용합니다.
+- 임베딩 차원: 1536 (OpenAI text-embedding-3-small)
+- 초기화 스크립트: `init.sql`
+
+### 마이그레이션
+
+마이그레이션은 컨테이너 시작 시 `entrypoint.sh`에서 자동으로 실행됩니다.
+
+## 환경 변수
+
+모든 환경 변수는 `.env` 파일 또는 `docker-compose.yml`에서 설정됩니다.
+
+### 필수 환경 변수
+
+- `SECRET_KEY`: Django 시크릿 키
+- `JWT_SECRET_KEY`: JWT 토큰 시크릿 키
+- `DB_*`: 데이터베이스 연결 정보
+
+### 선택 환경 변수
+
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: Google OAuth (선택)
+- `OPENAI_API_KEY`: 논문 임베딩 생성 (선택)
+- `GMS_KEY`: SSAFY GMS 연동 (선택)
+
+## 트러블슈팅
+
+### 컨테이너가 시작되지 않는 경우
 
 ```bash
-# PostgreSQL 컨테이너에 접속
-docker exec -it cssite_postgres psql -U postgres -d cssite
+# 로그 확인
+docker-compose logs backend
 
-# 확장 확인
-\dx
-
-# 수동 설치 (필요 시)
-CREATE EXTENSION IF NOT EXISTS vector;
+# 컨테이너 재빌드
+docker-compose build --no-cache backend
+docker-compose up -d
 ```
 
-### 마이그레이션 오류
+### 데이터베이스 연결 오류
 
 ```bash
-# 모든 마이그레이션 초기화
-python manage.py migrate --fake-initial
+# DB 컨테이너 상태 확인
+docker-compose ps
 
-# 특정 앱만 초기화
-python manage.py migrate papers --fake-initial
+# DB 로그 확인
+docker-compose logs db
+
+# DB 재시작
+docker-compose restart db
 ```
 
-## 브랜치 전략
+### 포트 충돌
 
-- `main`: 프로덕션 배포
-- `develop`: 개발 통합
-- `backend/feature/*`: 백엔드 기능 개발
-- `backend/fix/*`: 백엔드 버그 수정
-
-자세한 내용은 `/docs/BRANCH_STRATEGY.md` 참조
-
-## 라이선스
-
-MIT License
+이미 8000 또는 5432 포트를 사용 중인 경우:
+```bash
+# docker-compose.yml에서 포트 변경
+ports:
+  - "8001:8000"  # 8000 -> 8001
+```
