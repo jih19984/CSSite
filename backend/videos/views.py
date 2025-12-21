@@ -1,0 +1,261 @@
+from rest_framework import viewsets, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.permissions import AllowAny, IsAuthenticatedOrReadOnly
+from drf_yasg.utils import swagger_auto_schema
+from drf_yasg import openapi
+from django.shortcuts import get_object_or_404
+
+from .models import Video, VideoTranscript, TranscriptSummary
+from .serializers import (
+    VideoSerializer,
+    VideoDetailSerializer,
+    VideoCreateSerializer,
+    VideoTranscriptSerializer,
+    TranscriptSummarySerializer
+)
+from .utils import extract_youtube_id, TranscriptExtractor, TranscriptSummaryGenerator
+
+
+class VideoViewSet(viewsets.ModelViewSet):
+    """
+    YouTube 비디오 ViewSet
+
+    list: 비디오 목록 조회
+    retrieve: 비디오 상세 조회 (자막 포함)
+    create: YouTube URL로 비디오 등록 및 자막 추출
+    destroy: 비디오 삭제
+    """
+
+    queryset = Video.objects.all()
+    permission_classes = [IsAuthenticatedOrReadOnly]
+
+    def get_serializer_class(self):
+        """액션에 따라 다른 Serializer 사용"""
+        if self.action == 'create':
+            return VideoCreateSerializer
+        elif self.action == 'retrieve':
+            return VideoDetailSerializer
+        return VideoSerializer
+
+    @swagger_auto_schema(
+        operation_summary="YouTube 비디오 등록",
+        operation_description="YouTube URL을 입력하여 비디오를 등록하고 자막을 추출합니다",
+        request_body=VideoCreateSerializer,
+        responses={
+            201: VideoDetailSerializer,
+            400: "잘못된 요청"
+        }
+    )
+    def create(self, request, *args, **kwargs):
+        """YouTube URL로 비디오 등록"""
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        url = serializer.validated_data['url']
+        language = serializer.validated_data.get('language', 'en')
+        extract_transcript_flag = serializer.validated_data.get('extract_transcript', True)
+
+        # YouTube ID 추출
+        youtube_id = extract_youtube_id(url)
+        if not youtube_id:
+            return Response(
+                {'detail': '유효하지 않은 YouTube URL입니다'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # 이미 등록된 비디오인지 확인
+        video, created = Video.objects.get_or_create(
+            youtube_id=youtube_id,
+            defaults={
+                'title': f'YouTube Video: {youtube_id}',  # 임시 제목
+                'channel': 'Unknown'
+            }
+        )
+
+        if not created:
+            return Response(
+                {'detail': '이미 등록된 비디오입니다', 'video': VideoDetailSerializer(video).data},
+                status=status.HTTP_200_OK
+            )
+
+        # 자막 추출
+        if extract_transcript_flag:
+            try:
+                extractor = TranscriptExtractor()
+                transcript_data = extractor.extract(youtube_id, language)
+
+                # 비디오 제목 업데이트 (필요시 YouTube API로 가져올 수 있음)
+                # 여기서는 자막에서 추론하거나 그대로 유지
+
+                # 자막 저장
+                VideoTranscript.objects.create(
+                    video=video,
+                    raw_transcript=transcript_data['text'],
+                    language=transcript_data['language']
+                )
+
+            except Exception as e:
+                # 자막 추출 실패해도 비디오는 생성됨
+                return Response(
+                    {
+                        'detail': f'비디오는 생성되었으나 자막 추출 실패: {str(e)}',
+                        'video': VideoDetailSerializer(video).data
+                    },
+                    status=status.HTTP_201_CREATED
+                )
+
+        return Response(
+            VideoDetailSerializer(video).data,
+            status=status.HTTP_201_CREATED
+        )
+
+    @swagger_auto_schema(
+        method='get',
+        operation_summary="비디오 자막 조회",
+        operation_description="비디오의 자막을 조회합니다",
+        responses={
+            200: VideoTranscriptSerializer,
+            404: "자막을 찾을 수 없음"
+        }
+    )
+    @action(detail=True, methods=['get'])
+    def transcript(self, request, pk=None):
+        """비디오 자막 조회"""
+        video = self.get_object()
+
+        if not hasattr(video, 'transcript'):
+            return Response(
+                {'detail': '자막이 없습니다'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = VideoTranscriptSerializer(video.transcript)
+        return Response(serializer.data)
+
+    @swagger_auto_schema(
+        method='post',
+        operation_summary="자막 추출",
+        operation_description="비디오의 자막을 추출합니다 (자막이 없는 경우)",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'language': openapi.Schema(
+                    type=openapi.TYPE_STRING,
+                    description='자막 언어 코드',
+                    default='en'
+                )
+            }
+        ),
+        responses={
+            200: VideoTranscriptSerializer,
+            400: "잘못된 요청"
+        }
+    )
+    @action(detail=True, methods=['post'])
+    def extract_transcript(self, request, pk=None):
+        """자막 추출 (자막이 없는 경우)"""
+        video = self.get_object()
+
+        if hasattr(video, 'transcript'):
+            return Response(
+                {'detail': '이미 자막이 존재합니다'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        language = request.data.get('language', 'en')
+
+        try:
+            extractor = TranscriptExtractor()
+            transcript_data = extractor.extract(video.youtube_id, language)
+
+            # 자막 저장
+            transcript = VideoTranscript.objects.create(
+                video=video,
+                raw_transcript=transcript_data['text'],
+                language=transcript_data['language']
+            )
+
+            return Response(
+                VideoTranscriptSerializer(transcript).data,
+                status=status.HTTP_200_OK
+            )
+
+        except Exception as e:
+            return Response(
+                {'detail': f'자막 추출 실패: {str(e)}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+    @swagger_auto_schema(
+        method='get',
+        operation_summary="자막 요약 조회",
+        operation_description="특정 난이도의 자막 요약을 조회합니다 (없으면 생성)",
+        manual_parameters=[
+            openapi.Parameter(
+                'level',
+                openapi.IN_QUERY,
+                description='요약 난이도 (basic/intermediate/advanced)',
+                type=openapi.TYPE_STRING,
+                enum=['basic', 'intermediate', 'advanced'],
+                default='basic'
+            )
+        ],
+        responses={
+            200: TranscriptSummarySerializer,
+            404: "자막을 찾을 수 없음",
+            400: "잘못된 요청"
+        }
+    )
+    @action(detail=True, methods=['get'])
+    def summary(self, request, pk=None):
+        """자막 요약 조회 (Lazy Loading - 없으면 생성)"""
+        video = self.get_object()
+
+        if not hasattr(video, 'transcript'):
+            return Response(
+                {'detail': '자막이 없습니다. 먼저 자막을 추출해주세요.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        level = request.query_params.get('level', 'basic')
+        if level not in ['basic', 'intermediate', 'advanced']:
+            return Response(
+                {'detail': 'level은 basic, intermediate, advanced 중 하나여야 합니다'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        transcript = video.transcript
+
+        # 이미 존재하는 요약 확인
+        try:
+            summary = TranscriptSummary.objects.get(transcript=transcript, level=level)
+            return Response(TranscriptSummarySerializer(summary).data)
+
+        except TranscriptSummary.DoesNotExist:
+            # 요약 생성 (Lazy Loading)
+            try:
+                generator = TranscriptSummaryGenerator()
+                summary_text = generator.generate(
+                    title=video.title,
+                    transcript=transcript.raw_transcript,
+                    level=level
+                )
+
+                # 요약 저장
+                summary = TranscriptSummary.objects.create(
+                    transcript=transcript,
+                    level=level,
+                    content=summary_text
+                )
+
+                return Response(
+                    TranscriptSummarySerializer(summary).data,
+                    status=status.HTTP_201_CREATED
+                )
+
+            except Exception as e:
+                return Response(
+                    {'detail': f'요약 생성 실패: {str(e)}'},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                )

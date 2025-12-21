@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     'papers',
     'reviews',
     'bookmarks',
+    'videos',
 ]
 
 MIDDLEWARE = [

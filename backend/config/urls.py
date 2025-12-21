@@ -29,4 +29,5 @@ urlpatterns = [
     # API 엔드포인트
     path('api/auth/', include('users.urls')),
     path('api/papers/', include('papers.urls')),
+    path('api/videos/', include('videos.urls')),
 ]
