@@ -4,14 +4,17 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_yasg.utils import swagger_auto_schema
+from drf_yasg import openapi
 
 from .models import Paper, PaperSummary
 from .serializers import (
     PaperListSerializer,
     PaperDetailSerializer,
-    PaperSummarySerializer
+    PaperSummarySerializer,
+    RecommendedPaperSerializer
 )
-from .utils import generate_summary
+from .utils import generate_summary, recommend_similar_papers
 
 logger = logging.getLogger(__name__)
 
@@ -139,3 +142,121 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
                     },
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR
                 )
+
+    @swagger_auto_schema(
+        method='get',
+        operation_summary="유사 논문 추천",
+        operation_description="코사인 유사도 기반으로 유사한 논문을 추천합니다",
+        manual_parameters=[
+            openapi.Parameter(
+                'limit',
+                openapi.IN_QUERY,
+                description='추천할 논문 개수 (기본값: 10, 최대: 50)',
+                type=openapi.TYPE_INTEGER,
+                default=10
+            ),
+            openapi.Parameter(
+                'category',
+                openapi.IN_QUERY,
+                description='동일 카테고리 내에서만 추천할지 여부',
+                type=openapi.TYPE_BOOLEAN,
+                default=False
+            ),
+            openapi.Parameter(
+                'topics',
+                openapi.IN_QUERY,
+                description='공통 토픽을 가진 논문만 추천할지 여부',
+                type=openapi.TYPE_BOOLEAN,
+                default=False
+            ),
+        ],
+        responses={
+            200: openapi.Response(
+                description="추천 논문 목록",
+                schema=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        'count': openapi.Schema(type=openapi.TYPE_INTEGER, description='추천된 논문 개수'),
+                        'results': openapi.Schema(
+                            type=openapi.TYPE_ARRAY,
+                            items=openapi.Schema(type=openapi.TYPE_OBJECT),
+                            description='추천 논문 목록 (similarity_score 포함)'
+                        )
+                    }
+                )
+            ),
+            400: "임베딩이 없는 논문",
+            500: "서버 오류"
+        }
+    )
+    @action(detail=True, methods=['get'], url_path='recommendations')
+    def get_recommendations(self, request, pk=None):
+        """
+        코사인 유사도 기반 유사 논문 추천
+
+        GET /api/papers/{id}/recommendations?limit=10&category=true&topics=false
+
+        Query Parameters:
+            - limit (int): 추천 개수 (기본값: 10, 최대: 50)
+            - category (bool): 동일 카테고리 필터링 (기본값: false)
+            - topics (bool): 공통 토픽 필터링 (기본값: false)
+
+        Returns:
+            - 유사도 순으로 정렬된 논문 목록
+            - 각 논문에 similarity_score 포함 (0~1, 높을수록 유사)
+        """
+        paper = self.get_object()
+
+        # 파라미터 파싱
+        limit = int(request.query_params.get('limit', 10))
+        category_filter = request.query_params.get('category', 'false').lower() == 'true'
+        topic_filter = request.query_params.get('topics', 'false').lower() == 'true'
+
+        # limit 제한
+        if limit > 50:
+            limit = 50
+        elif limit < 1:
+            limit = 10
+
+        try:
+            # 추천 알고리즘 실행
+            recommended_papers = recommend_similar_papers(
+                paper=paper,
+                limit=limit,
+                category_filter=category_filter,
+                topic_filter=topic_filter
+            )
+
+            # Serialize
+            serializer = RecommendedPaperSerializer(recommended_papers, many=True)
+
+            logger.info(
+                f"Recommended {len(recommended_papers)} papers for paper {paper.id} "
+                f"(category_filter={category_filter}, topic_filter={topic_filter})"
+            )
+
+            return Response({
+                'count': len(recommended_papers),
+                'results': serializer.data
+            })
+
+        except ValueError as e:
+            # 임베딩이 없는 경우
+            logger.warning(f"Recommendation failed for paper {paper.id}: {str(e)}")
+            return Response(
+                {
+                    'error': str(e),
+                    'detail': '이 논문에는 아직 임베딩이 생성되지 않았습니다.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        except Exception as e:
+            logger.error(f"Unexpected error in recommendations: {str(e)}")
+            return Response(
+                {
+                    'error': '추천 시스템 오류가 발생했습니다.',
+                    'detail': str(e)
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
