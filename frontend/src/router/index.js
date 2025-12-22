@@ -8,6 +8,7 @@ import Register from '@/pages/Register.vue'
 import MyPage from '@/pages/MyPage.vue'
 import PaperDetail from '@/pages/PaperDetail.vue'
 import PaperRecommendation from '@/pages/PaperRecommendation.vue'
+import VideoRecommendation from '@/pages/VideoRecommendation.vue'
 
 const routes = [
   { 
@@ -47,6 +48,12 @@ const routes = [
     path: '/recommendation',
     name: 'Recommendation',
     component: PaperRecommendation,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/video-recommendation',
+    name: 'VideoRecommendation',
+    component: VideoRecommendation,
     meta: { requiresAuth: true }
   }
 ]
