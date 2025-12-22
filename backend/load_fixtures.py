@@ -45,7 +45,7 @@ def load_categories():
     """카테고리 데이터 로드"""
     print("\n📁 카테고리 로드 중...")
     
-    file_path = '/fixtures/cleaned/categories.json'
+    file_path = './fixtures/cleaned/categories.json'
     
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
@@ -82,14 +82,16 @@ def load_categories():
         return False
 
 
-def load_papers(limit=None):
+def load_papers(limit=None, with_embedding=False):
     """논문 데이터 로드"""
     print("\n📁 논문 데이터 로드 중...")
-    
-    # 임베딩 데이터 미리 로드
-    embedding_map = load_embeddings_map()
-    
-    file_path = '/fixtures/cleaned/papers_dataset.json'
+
+    # embedding 포함 여부에 따라 다른 파일 사용
+    if with_embedding:
+        file_path = './fixtures/embedding/papers_with_embedding.json'
+        print("   (embedding 데이터 포함)")
+    else:
+        file_path = './fixtures/cleaned/papers_dataset.json'
     
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
@@ -107,6 +109,27 @@ def load_papers(limit=None):
         
         for idx, paper_data in enumerate(papers_data, 1):
             try:
+                # embedding 데이터의 경우 category_code가 없을 수 있음
+                if with_embedding:
+                    # embedding 파일에는 category_code가 없으므로 기본 카테고리 사용하거나 스킵
+                    # 또는 title로 기존 논문 찾아서 embedding만 업데이트
+                    try:
+                        # title로 기존 논문 찾기
+                        paper = Paper.objects.get(title=paper_data['title'][:500])
+                        # embedding 업데이트
+                        if paper_data.get('embedding'):
+                            paper.embedding = paper_data['embedding']
+                            paper.save()
+                            created_count += 1
+                            if idx % 100 == 0:
+                                print(f"  📝 Progress: {idx}/{len(papers_data)} ({created_count} updated)")
+                        continue
+                    except Paper.DoesNotExist:
+                        # 새 논문인 경우 기본 카테고리 사용 (나중에 수동 업데이트 필요)
+                        print(f"  ⚠️  Paper not found, skipping: {paper_data['title'][:50]}...")
+                        skipped_count += 1
+                        continue
+
                 # Category 확인
                 try:
                     category = Category.objects.get(code=paper_data['category_code'])
@@ -114,7 +137,7 @@ def load_papers(limit=None):
                     print(f"  ⚠️  Category not found: {paper_data['category_code']} (skipping)")
                     skipped_count += 1
                     continue
-                
+
                 # published_at 파싱
                 published_at = None
                 if paper_data.get('published_at'):
@@ -123,9 +146,6 @@ def load_papers(limit=None):
                         published_at = timezone.make_aware(published_at) if timezone.is_naive(published_at) else published_at
                     except Exception:
                         pass
-                
-                # 임베딩 가져오기
-                embedding = embedding_map.get(paper_data['title'])
 
                 # Paper 생성 (URL을 unique key로 사용)
                 paper, created = Paper.objects.get_or_create(
@@ -136,7 +156,7 @@ def load_papers(limit=None):
                         'summary': paper_data['summary'],
                         'published_at': published_at or timezone.now(),
                         'category': category,
-                        'embedding': embedding
+                        'embedding': paper_data.get('embedding')
                     }
                 )
                 
@@ -180,16 +200,19 @@ def main():
     print("=" * 60)
     print("📦 Fixtures 데이터 로드 시작")
     print("=" * 60)
-    
-    # 1. 카테고리 로드
-    if not load_categories():
-        print("\n❌ 카테고리 로드 실패. 종료합니다.")
-        sys.exit(1)
-    
-    # 2. 논문 데이터 로드
+
+    # 환경 변수로 옵션 설정
     limit = int(os.getenv('PAPER_LIMIT', 0)) or None
-    
-    if not load_papers(limit=limit):
+    with_embedding = os.getenv('WITH_EMBEDDING', '').lower() in ('true', '1', 'yes')
+
+    # 1. 카테고리 로드 (embedding만 로드하는 경우 스킵)
+    if not with_embedding:
+        if not load_categories():
+            print("\n❌ 카테고리 로드 실패. 종료합니다.")
+            sys.exit(1)
+
+    # 2. 논문 데이터 로드
+    if not load_papers(limit=limit, with_embedding=with_embedding):
         print("\n❌ 논문 데이터 로드 실패.")
         sys.exit(1)
     

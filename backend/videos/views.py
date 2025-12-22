@@ -1,3 +1,4 @@
+import logging
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -5,6 +6,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticatedOrReadOnly
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.shortcuts import get_object_or_404
+from pgvector.django import CosineDistance
 
 from .models import Video, VideoTranscript, TranscriptSummary
 from .serializers import (
@@ -15,7 +17,14 @@ from .serializers import (
     TranscriptSummarySerializer
 )
 from .utils import extract_youtube_id, TranscriptExtractor, TranscriptSummaryGenerator
+from .utils.embedding import generate_embedding
 
+# papers 앱의 모델과 시리얼라이저 임포트
+from papers.models import Paper
+from papers.serializers import PaperListSerializer
+
+
+logger = logging.getLogger(__name__)
 
 class VideoViewSet(viewsets.ModelViewSet):
     """
@@ -28,7 +37,7 @@ class VideoViewSet(viewsets.ModelViewSet):
     """
 
     queryset = Video.objects.all()
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [AllowAny]
 
     def get_serializer_class(self):
         """액션에 따라 다른 Serializer 사용"""
@@ -96,6 +105,7 @@ class VideoViewSet(viewsets.ModelViewSet):
                 )
 
             except Exception as e:
+                logger.error(f"자막 추출 실패 (Video ID: {youtube_id}): {e}", exc_info=True)
                 # 자막 추출 실패해도 비디오는 생성됨
                 return Response(
                     {
@@ -259,3 +269,66 @@ class VideoViewSet(viewsets.ModelViewSet):
                     {'detail': f'요약 생성 실패: {str(e)}'},
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR
                 )
+
+    @swagger_auto_schema(
+        method='get',
+        operation_summary="관련 논문 추천",
+        operation_description="비디오 요약을 기반으로 관련 논문을 추천합니다. (GMS 임베딩 사용)",
+        manual_parameters=[
+            openapi.Parameter(
+                'level',
+                openapi.IN_QUERY,
+                description='요약 난이도 (basic/intermediate/advanced)',
+                type=openapi.TYPE_STRING,
+                default='basic'
+            )
+        ],
+        responses={
+            200: PaperListSerializer(many=True),
+            404: "자막 또는 요약 없음",
+            500: "임베딩 생성 실패"
+        }
+    )
+    @action(detail=True, methods=['get'])
+    def recommend_papers(self, request, pk=None):
+        """비디오 요약 기반 논문 추천 (Cosine Similarity with GMS)"""
+        video = self.get_object()
+        level = request.query_params.get('level', 'basic')
+
+        # 1. 자막 및 요약 가져오기
+        if not hasattr(video, 'transcript'):
+            return Response({'detail': '자막이 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
+        
+        try:
+            summary = TranscriptSummary.objects.get(transcript=video.transcript, level=level)
+        except TranscriptSummary.DoesNotExist:
+            return Response({'detail': f'{level} 난이도의 요약이 없습니다. 먼저 요약을 생성해주세요.'}, status=status.HTTP_404_NOT_FOUND)
+
+        # 2. 임베딩 확인 및 생성 (없을 경우 GMS 사용)
+        if summary.embedding is None or (hasattr(summary.embedding, '__len__') and len(summary.embedding) == 0):
+            try:
+                # 유틸리티를 사용하여 임베딩 생성
+                embedding_vector = generate_embedding(summary.content)
+                
+                # DB에 저장
+                summary.embedding = embedding_vector
+                summary.save()
+                
+            except Exception as e:
+                logger.error(f"Embedding generation failed: {e}")
+                return Response({'detail': f'임베딩 생성 실패: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        # 3. 코사인 유사도 기반 논문 추천
+        # Paper 모델의 embedding 필드와 비교
+        # CosineDistance는 0에 가까울수록 유사하므로 오름차순 정렬
+        if not Paper.objects.exists():
+             return Response({'detail': '등록된 논문이 없습니다.'}, status=status.HTTP_200_OK)
+
+        recommended_papers = Paper.objects.annotate(
+            distance=CosineDistance('embedding', summary.embedding)
+        ).order_by('distance')[:5]  # 상위 5개 추천
+
+        return Response(
+            PaperListSerializer(recommended_papers, many=True).data,
+            status=status.HTTP_200_OK
+        )
