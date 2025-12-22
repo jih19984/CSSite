@@ -30,4 +30,5 @@ urlpatterns = [
     path('api/auth/', include('users.urls')),
     path('api/papers/', include('papers.urls')),
     path('api/videos/', include('videos.urls')),
+    path('api/documents/', include('documents.urls')),
 ]
