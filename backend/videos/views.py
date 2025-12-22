@@ -305,7 +305,7 @@ class VideoViewSet(viewsets.ModelViewSet):
             return Response({'detail': f'{level} 난이도의 요약이 없습니다. 먼저 요약을 생성해주세요.'}, status=status.HTTP_404_NOT_FOUND)
 
         # 2. 임베딩 확인 및 생성 (없을 경우 GMS 사용)
-        if not summary.embedding:
+        if summary.embedding is None or (hasattr(summary.embedding, '__len__') and len(summary.embedding) == 0):
             try:
                 # 유틸리티를 사용하여 임베딩 생성
                 embedding_vector = generate_embedding(summary.content)
