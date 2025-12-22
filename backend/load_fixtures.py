@@ -17,6 +17,30 @@ django.setup()
 from papers.models import Category, Paper
 
 
+def load_embeddings_map():
+    """임베딩 데이터 로드하여 제목 기반 맵 생성"""
+    file_path = '/fixtures/embedding/papers_with_embedding.json'
+    print(f"\n🔌 임베딩 데이터 로드 중... ({file_path})")
+    
+    try:
+        with open(file_path, 'r', encoding='utf-8') as f:
+            embedded_papers = json.load(f)
+            
+        embedding_map = {}
+        for p in embedded_papers:
+            if 'title' in p and 'embedding' in p:
+                embedding_map[p['title']] = p['embedding']
+                
+        print(f"   - 임베딩 데이터 {len(embedding_map)}개 로드 완료")
+        return embedding_map
+    except FileNotFoundError:
+        print(f"   ⚠️  임베딩 파일을 찾을 수 없습니다. (임베딩 없이 진행)")
+        return {}
+    except Exception as e:
+        print(f"   ⚠️  임베딩 로드 중 에러: {str(e)}")
+        return {}
+
+
 def load_categories():
     """카테고리 데이터 로드"""
     print("\n📁 카테고리 로드 중...")
@@ -79,6 +103,7 @@ def load_papers(limit=None, with_embedding=False):
             print(f"   (전체 {total}개 중 {limit}개만 로드)")
         
         created_count = 0
+        updated_count = 0
         skipped_count = 0
         error_count = 0
         
@@ -137,9 +162,16 @@ def load_papers(limit=None, with_embedding=False):
                 
                 if created:
                     created_count += 1
-                    if idx % 100 == 0:
-                        print(f"  📝 Progress: {idx}/{len(papers_data)} ({created_count} created)")
-                
+                else:
+                    # 이미 존재하는 경우, 임베딩이 비어있으면 업데이트
+                    if paper.embedding is None and embedding is not None:
+                        paper.embedding = embedding
+                        paper.save()
+                        updated_count += 1
+
+                if idx % 100 == 0:
+                    print(f"  📝 Progress: {idx}/{len(papers_data)} ({created_count} created, {updated_count} updated)")
+
             except Exception as e:
                 error_count += 1
                 if error_count <= 5:  # 처음 5개 에러만 출력
@@ -148,6 +180,7 @@ def load_papers(limit=None, with_embedding=False):
         
         print(f"\n✅ 논문 데이터 로드 완료!")
         print(f"   - 새로 생성: {created_count}개")
+        print(f"   - 업데이트(임베딩): {updated_count}개")
         print(f"   - 건너뜀: {skipped_count}개")
         print(f"   - 에러: {error_count}개")
         print(f"   - 전체: {Paper.objects.count()}개")

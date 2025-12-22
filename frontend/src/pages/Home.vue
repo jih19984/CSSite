@@ -17,11 +17,16 @@
     <div class="filter-section">
       <select v-model="selectedCategory" @change="applyFilters" class="filter-select">
         <option value="">모든 카테고리</option>
-        <option value="cs.AI">AI</option>
-        <option value="cs.CL">Computational Linguistics</option>
+        <option value="cs.AI">Artificial Intelligence</option>
+        <option value="cs.CL">Computation and Language</option>
         <option value="cs.CV">Computer Vision</option>
         <option value="cs.LG">Machine Learning</option>
-        <option value="cs.NE">Neural Networks</option>
+        <option value="cs.NE">Neural and Evolutionary Computing</option>
+        <option value="cs.IR">Information Retrieval</option>
+        <option value="cs.DS">Data Structures and Algorithms</option>
+        <option value="cs.HC">Human-Computer Interaction</option>
+        <option value="cs.DB">Databases</option>
+        <option value="cs.DC">Distributed, Parallel, and Cluster Computing</option>
       </select>
 
       <select v-model="sortBy" @change="applyFilters" class="filter-select">
