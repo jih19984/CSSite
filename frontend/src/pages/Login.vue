@@ -1,35 +1,33 @@
 <template>
-  <div class="login-page">
-    <div class="container">
-      <div class="login-card sketch-box">
-        <h1 class="sketch-underline">LOGIN</h1>
-        
-        <div class="image-placeholder"></div>
-        
-        <form @submit.prevent="handleLogin">
-          <div class="form-group">
-            <label>Email</label>
-            <input v-model="email" type="email" class="sketch-input" placeholder="Enter your email..." required />
-          </div>
-          <div class="form-group">
-            <label>Password</label>
-            <input v-model="password" type="password" class="sketch-input" placeholder="Enter your password..." required />
-          </div>
-          <button type="submit" class="sketch-btn primary" :disabled="isLoading">
-            {{ isLoading ? '로그인 중...' : 'SUBMIT →' }}
-          </button>
-        </form>
-        
-        <div class="divider">
-          <span>OR</span>
+  <div class="login-container">
+    <div class="login-box">
+      <h2>로그인</h2>
+      <form @submit.prevent="handleLogin">
+        <div class="form-group">
+          <label>이메일</label>
+          <input v-model="email" type="email" required placeholder="example@email.com" />
+        </div>
+        <div class="form-group">
+          <label>비밀번호</label>
+          <input v-model="password" type="password" required placeholder="••••••••" />
         </div>
         
-        <div id="google-signin-button"></div>
+        <div v-if="error" class="error-msg">{{ error }}</div>
         
-        <div v-if="error" class="error-message">{{ error }}</div>
-        <p class="register-link">
-          계정이 없으신가요? <router-link to="/register">회원가입 →</router-link>
-        </p>
+        <button type="submit" class="submit-btn" :disabled="isLoading">
+          {{ isLoading ? '로그인 중...' : '로그인' }}
+        </button>
+      </form>
+
+      <div class="divider">
+        <span>또는</span>
+      </div>
+
+      <div id="google-btn" class="google-btn"></div>
+      
+      <div class="links">
+        <router-link to="/register">회원가입</router-link>
+        <router-link to="/">홈으로</router-link>
       </div>
     </div>
   </div>
@@ -41,7 +39,7 @@ import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 
 const router = useRouter()
-const { isLoading, error, loginUser, googleLogin } = useAuth()
+const { loginUser, googleLogin, isLoading, error } = useAuth()
 
 const email = ref('')
 const password = ref('')
@@ -49,182 +47,137 @@ const password = ref('')
 const handleLogin = async () => {
   try {
     await loginUser({ email: email.value, password: password.value })
-    router.push({ name: 'Home' })
+    router.push('/home')
   } catch (err) {
-    // error는 composable에서 처리
+    // Error handled in composable
   }
 }
 
 const handleGoogleCallback = async (response) => {
   try {
     await googleLogin(response.credential)
-    router.push({ name: 'Home' })
+    router.push('/home')
   } catch (err) {
     console.error('Google login error:', err)
   }
 }
 
 onMounted(() => {
-  // Google Sign-In 초기화
   if (window.google) {
     window.google.accounts.id.initialize({
-      client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID || 'YOUR_GOOGLE_CLIENT_ID',
+      client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
       callback: handleGoogleCallback
     })
-    
     window.google.accounts.id.renderButton(
-      document.getElementById('google-signin-button'),
-      { 
-        theme: 'outline', 
-        size: 'large',
-        width: '100%',
-        text: 'continue_with',
-        shape: 'pill'
-      }
+      document.getElementById("google-btn"),
+      { theme: "outline", size: "large", width: "100%" } // customization attributes
     )
   }
 })
 </script>
 
 <style scoped>
-.login-page {
+.login-container {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #fafafa;
-  padding: 2rem;
+  background: #f8f9fa;
 }
 
-.container {
-  width: 100%;
-  max-width: 450px;
-}
-
-.login-card {
+.login-box {
   background: white;
   padding: 2.5rem;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+  width: 100%;
+  max-width: 400px;
 }
 
-.login-card h1 {
+h2 {
   text-align: center;
-  margin-bottom: 1.5rem;
-  color: var(--ink-color);
-  font-size: 2.5rem;
-}
-
-.image-placeholder {
-  margin-bottom: 1.5rem;
-  height: 120px;
+  margin-bottom: 2rem;
+  color: #2c3e50;
 }
 
 .form-group {
   margin-bottom: 1.5rem;
 }
 
-.form-group label {
+label {
   display: block;
   margin-bottom: 0.5rem;
-  font-weight: 600;
-  color: var(--ink-color);
-  font-size: 1.2rem;
+  font-weight: 500;
+  color: #495057;
 }
 
-.sketch-btn {
+input {
   width: 100%;
-  margin-top: 0.5rem;
-  font-size: 1.3rem;
+  padding: 0.8rem;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  font-size: 1rem;
 }
 
-.sketch-btn:disabled {
-  opacity: 0.6;
+input:focus {
+  outline: none;
+  border-color: #42b883;
+}
+
+.submit-btn {
+  width: 100%;
+  padding: 1rem;
+  background: #42b883;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.submit-btn:disabled {
+  opacity: 0.7;
   cursor: not-allowed;
 }
 
-.error-message {
-  margin-top: 1rem;
-  padding: 1rem;
-  background: #ffe5e5;
-  border: 2px solid #ff4444;
-  border-radius: 15px 5px 15px 5px / 5px 15px 5px 15px;
-  color: #cc0000;
-  text-align: center;
-}
-
-.register-link {
-  text-align: center;
-  margin-top: 1.5rem;
-  color: var(--ink-light);
-  font-size: 1.1rem;
-}
-
-.register-link a {
-  color: var(--accent-color);
-  font-weight: 600;
-  text-decoration: underline wavy;
-}
-
-.register-link a:hover {
-  color: var(--accent-hover);
-}
-
 .divider {
+  display: flex;
+  align-items: center;
   text-align: center;
   margin: 1.5rem 0;
-  position: relative;
+  color: #adb5bd;
 }
 
 .divider::before,
 .divider::after {
   content: '';
-  position: absolute;
-  top: 50%;
-  width: 40%;
-  height: 2px;
-  background: var(--ink-light);
-}
-
-.divider::before {
-  left: 0;
-}
-
-.divider::after {
-  right: 0;
+  flex: 1;
+  border-bottom: 1px solid #dee2e6;
 }
 
 .divider span {
-  background: white;
-  padding: 0 1rem;
-  font-weight: 600;
-  color: var(--ink-light);
-}
-
-#google-signin-button {
-  display: flex;
-  justify-content: center;
-  margin-top: 0.5rem;
-}
-
-#google-signin-button > div {
-  width: 100% !important;
+  padding: 0 10px;
+  font-size: 0.9rem;
 }
 
 .google-btn {
-  width: 100%;
-  background: white;
-  color: var(--ink-color);
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  margin-bottom: 1.5rem;
 }
 
-.google-btn:hover {
-  background: #f8f9fa;
+.error-msg {
+  color: #dc3545;
+  font-size: 0.9rem;
+  margin-bottom: 1rem;
+  text-align: center;
 }
 
-.google-icon {
-  font-size: 1.3rem;
+.links {
+  margin-top: 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
 }
 </style>

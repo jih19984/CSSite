@@ -48,11 +48,7 @@ const displayTopics = computed(() => {
 
 const formatAuthors = (authors) => {
   if (!authors) return ''
-  const authorList = authors.split(',').map(a => a.trim())
-  if (authorList.length > 3) {
-    return `${authorList.slice(0, 3).join(', ')} 외 ${authorList.length - 3}명`
-  }
-  return authorList.join(', ')
+  return authors.length > 50 ? authors.substring(0, 50) + '...' : authors
 }
 
 const truncateSummary = (summary) => {
@@ -62,12 +58,7 @@ const truncateSummary = (summary) => {
 
 const formatDate = (dateString) => {
   if (!dateString) return ''
-  const date = new Date(dateString)
-  return date.toLocaleDateString('ko-KR', { 
-    year: 'numeric', 
-    month: 'long', 
-    day: 'numeric' 
-  })
+  return new Date(dateString).toLocaleDateString()
 }
 
 const goToDetail = () => {
@@ -78,19 +69,20 @@ const goToDetail = () => {
 <style scoped>
 .paper-card {
   background: white;
-  border-radius: 16px;
+  border: 1px solid #e9ecef;
+  border-radius: 12px;
   padding: 1.5rem;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   cursor: pointer;
-  transition: all 0.3s ease;
-  height: 100%;
+  transition: all 0.2s;
   display: flex;
   flex-direction: column;
+  height: 100%;
 }
 
 .paper-card:hover {
-  transform: translateY(-8px);
-  box-shadow: 0 12px 24px rgba(102, 126, 234, 0.2);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  border-color: #42b883;
 }
 
 .card-header {
@@ -98,100 +90,76 @@ const goToDetail = () => {
   justify-content: space-between;
   align-items: flex-start;
   margin-bottom: 1rem;
-  flex-wrap: wrap;
-  gap: 0.5rem;
 }
 
 .category-badge {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  padding: 0.4rem 0.8rem;
+  background: #e6f4ea;
+  color: #1e7e34;
+  padding: 0.25rem 0.75rem;
   border-radius: 20px;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .topics {
   display: flex;
-  gap: 0.4rem;
-  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .topic-tag {
-  background: #f0f0f0;
-  color: #666;
-  padding: 0.3rem 0.6rem;
-  border-radius: 12px;
-  font-size: 0.7rem;
-  font-weight: 500;
+  background: #f8f9fa;
+  color: #6c757d;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
 }
 
 .paper-title {
-  font-size: 1.2rem;
+  font-size: 1.1rem;
   font-weight: 700;
+  margin-bottom: 0.5rem;
   color: #2c3e50;
-  margin: 0.5rem 0;
   line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .paper-authors {
-  color: #7f8c8d;
   font-size: 0.9rem;
-  margin: 0.5rem 0;
-  font-style: italic;
+  color: #6c757d;
+  margin-bottom: 1rem;
 }
 
 .paper-summary {
-  color: #555;
-  font-size: 0.95rem;
-  line-height: 1.6;
-  margin: 1rem 0;
-  flex-grow: 1;
+  font-size: 0.9rem;
+  color: #495057;
+  margin-bottom: auto;
+  line-height: 1.5;
 }
 
 .card-footer {
+  margin-top: 1.5rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: auto;
   padding-top: 1rem;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid #f1f3f5;
 }
 
 .published-date {
-  color: #95a5a6;
   font-size: 0.85rem;
+  color: #adb5bd;
 }
 
 .detail-button {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
+  background: transparent;
   border: none;
-  padding: 0.5rem 1rem;
-  border-radius: 20px;
-  font-size: 0.9rem;
+  color: #42b883;
   font-weight: 600;
+  font-size: 0.9rem;
   cursor: pointer;
-  transition: all 0.3s;
+  padding: 0;
 }
 
 .detail-button:hover {
-  transform: scale(1.05);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-}
-
-@media (max-width: 768px) {
-  .paper-card {
-    padding: 1rem;
-  }
-
-  .paper-title {
-    font-size: 1.1rem;
-  }
+  text-decoration: underline;
 }
 </style>
