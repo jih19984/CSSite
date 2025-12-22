@@ -4,7 +4,7 @@
     
     <div class="paper-header">
       <div class="tags">
-        <span class="category">{{ paper.category }}</span>
+        <span class="category">{{ paper.category.name }}</span>
       </div>
       <h1 class="title">{{ paper.title }}</h1>
       <p class="authors">{{ paper.authors }}</p>
@@ -14,9 +14,35 @@
       </div>
     </div>
 
+    <!-- 1. 원본 Abstract 섹션 (항상 표시) -->
     <div class="section">
       <h2>Abstract</h2>
       <p class="abstract">{{ paper.summary }}</p>
+    </div>
+
+    <!-- 2. 난이도별 요약 섹션 (데이터 없어도 표시) -->
+    <div class="section">
+      <div class="summary-header">
+        <h2>AI Summary</h2>
+        <div class="level-tabs">
+          <button 
+            v-for="level in levels" 
+            :key="level.value"
+            :class="['level-btn', { active: currentLevel === level.value }]"
+            @click="currentLevel = level.value"
+          >
+            {{ level.label }}
+          </button>
+        </div>
+      </div>
+      
+      <div class="summary-content">
+        <p v-if="currentSummary" class="abstract">{{ currentSummary }}</p>
+        <div v-else class="no-summary">
+          <p>⚠️ 해당 난이도의 요약본이 아직 없습니다.</p>
+          <p class="sub-text">논문 추천 메뉴에서 PDF나 YouTube 링크를 입력하여 요약을 생성해보세요.</p>
+        </div>
+      </div>
     </div>
 
     <!-- Recommendations Section -->
@@ -37,13 +63,26 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import * as paperService from '@/services/paperService'
 
 const route = useRoute()
 const paper = ref(null)
 const recommendations = ref([])
+const currentLevel = ref('basic')
+
+const levels = [
+  { value: 'basic', label: 'Basic' },
+  { value: 'intermediate', label: 'Intermediate' },
+  { value: 'advanced', label: 'Advanced' }
+]
+
+const currentSummary = computed(() => {
+  if (!paper.value || !paper.value.summaries) return null
+  const summaryObj = paper.value.summaries.find(s => s.level === currentLevel.value)
+  return summaryObj ? summaryObj.content : null
+})
 
 const formatDate = (date) => new Date(date).toLocaleDateString()
 
@@ -136,6 +175,63 @@ watch(() => route.params.id, (newId) => {
   line-height: 1.8;
   color: #495057;
   font-size: 1.1rem;
+}
+
+.summary-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.level-tabs {
+  display: flex;
+  gap: 0.5rem;
+  background: #f1f3f5;
+  padding: 0.25rem;
+  border-radius: 8px;
+}
+
+.level-btn {
+  border: none;
+  background: none;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #495057;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.level-btn:hover {
+  color: #212529;
+}
+
+.level-btn.active {
+  background: white;
+  color: #228be6;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.summary-content {
+  background: #f8f9fa;
+  padding: 1.5rem;
+  border-radius: 12px;
+  line-height: 1.6;
+}
+
+.no-summary {
+  color: #868e96;
+}
+
+.sub-text {
+  font-size: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.fallback {
+  color: #212529;
 }
 
 .rec-grid {

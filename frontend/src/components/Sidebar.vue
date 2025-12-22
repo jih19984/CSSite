@@ -5,41 +5,41 @@
       CSSite
     </div>
 
-    <!-- Navigation Icons -->
-    <nav class="nav-icons">
+    <!-- Navigation Menu -->
+    <nav class="nav-menu">
       <button 
-        class="nav-btn" 
+        class="nav-item" 
         :class="{ active: currentRoute === 'Home' }"
         @click="router.push('/home')"
-        title="논문 검색"
       >
         <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none">
           <circle cx="11" cy="11" r="8"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
+        <span>논문 검색</span>
       </button>
       
       <button 
-        class="nav-btn" 
-        :class="{ active: currentRoute === 'History' }"
-        @click="router.push('/history')" 
-        title="대화 기록"
+        class="nav-item" 
+        :class="{ active: currentRoute === 'Recommendation' }"
+        @click="router.push('/recommendation')" 
       >
         <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
         </svg>
+        <span>논문 추천</span>
       </button>
 
       <button 
-        class="nav-btn" 
+        class="nav-item" 
         :class="{ active: currentRoute === 'MyPage' }"
         @click="router.push('/mypage')"
-        title="마이페이지"
       >
         <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none">
           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
           <circle cx="12" cy="7" r="4"></circle>
         </svg>
+        <span>마이페이지</span>
       </button>
     </nav>
 
@@ -94,45 +94,54 @@ const goToHistory = (item) => {
 }
 
 .brand-logo {
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   font-weight: 800;
   color: #2c3e50;
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
   cursor: pointer;
-  letter-spacing: -0.5px;
+  padding-left: 0.5rem; /* 로고 위치 미세 조정 */
 }
 
-.nav-icons {
+/* 변경된 네비게이션 스타일 */
+.nav-menu {
   display: flex;
+  flex-direction: column; /* 세로 배치 */
   gap: 0.5rem;
   margin-bottom: 2rem;
   padding-bottom: 1.5rem;
   border-bottom: 1px solid #e9ecef;
 }
 
-.nav-btn {
-  width: 36px;
-  height: 36px;
+.nav-item {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
   border-radius: 8px;
-  border: 1px solid transparent;
+  border: none;
   background: transparent;
-  color: #6c757d;
+  color: #495057;
   cursor: pointer;
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 0.6rem; /* 아이콘과 텍스트 사이 간격 */
   transition: all 0.2s;
+  font-size: 0.9rem;
+  font-weight: 500;
 }
 
-.nav-btn:hover {
+.nav-item svg {
+  width: 18px;
+  height: 18px;
+}
+
+.nav-item:hover {
   background-color: #e9ecef;
   color: #2c3e50;
 }
 
-.nav-btn.active {
-  background-color: #e9ecef;
-  color: #42b883;
-  border-color: #e9ecef;
+.nav-item.active {
+  background-color: #e6f4ea; /* 활성 상태 배경색 (연한 초록) */
+  color: #1e7e34; /* 활성 상태 텍스트색 (진한 초록) */
+  font-weight: 600;
 }
 
 .section-title {
@@ -140,7 +149,8 @@ const goToHistory = (item) => {
   text-transform: uppercase;
   color: #adb5bd;
   font-weight: 600;
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
+  padding-left: 0.5rem;
 }
 
 .history-list {
@@ -153,12 +163,12 @@ const goToHistory = (item) => {
 .history-item {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem;
+  gap: 0.6rem;
+  padding: 0.5rem 0.75rem;
   border-radius: 8px;
   cursor: pointer;
   transition: background-color 0.2s;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   color: #495057;
 }
 
