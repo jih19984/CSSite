@@ -8,6 +8,7 @@ Django REST Framework 기반 논문 추천 시스템 백엔드 API
 - **Database**: PostgreSQL with pgvector extension
 - **Authentication**: Google OAuth 2.0, JWT
 - **Vector Search**: pgvector (1536-dimensional embeddings)
+- **Task Queue**: Celery 5.3 + Redis 7
 - **Containerization**: Docker, Docker Compose
 
 ## 프로젝트 구조
@@ -16,12 +17,19 @@ Django REST Framework 기반 논문 추천 시스템 백엔드 API
 backend/
 ├── config/              # Django 설정
 │   ├── settings.py
+│   ├── celery.py        # Celery 앱 설정
 │   ├── urls.py
 │   └── wsgi.py
 ├── users/               # 사용자 인증 및 관리
 │   └── models.py
 ├── papers/              # 논문 관리
 │   └── models.py        (Paper, Category, Topic, PaperSummary)
+├── documents/           # PDF 문서 관리 및 요약
+│   ├── models.py        (Document, DocumentSummary)
+│   ├── tasks.py         # Celery 비동기 태스크
+│   └── utils/           # PDF 추출, 요약 유틸리티
+├── videos/              # YouTube 영상 관리
+│   └── models.py
 ├── reviews/             # 논문 리뷰
 │   └── models.py
 ├── bookmarks/           # 북마크 관리
@@ -100,19 +108,87 @@ docker-compose exec backend python load_fixtures.py
 - **ReDoc API 문서**: http://localhost:8000/redoc/
 - **Admin 페이지**: http://localhost:8000/admin/
 
+## 비동기 작업 (Celery)
+
+### 개요
+
+PDF 텍스트 추출과 같이 시간이 오래 걸리는 작업은 Celery를 통해 백그라운드에서 비동기로 처리됩니다.
+
+### Docker Compose 서비스
+
+- **redis**: 메시지 브로커 및 결과 백엔드
+- **celery_worker**: 백그라운드 작업 처리 워커
+
+### 비동기 처리되는 작업
+
+1. **PDF 텍스트 추출** (`documents/tasks.py:extract_text_task`)
+   - PDF 업로드 시 자동으로 백그라운드에서 실행
+   - 상태: `pending` → `processing` → `completed` / `failed`
+   - 최대 3회 재시도 (지수 백오프)
+
+### API 사용 예시
+
+```bash
+# 1. PDF 업로드 (즉시 반환, 백그라운드 작업 시작)
+POST /api/documents/
+{
+  "file": <PDF 파일>,
+  "title": "논문 제목"
+}
+
+# 응답
+{
+  "id": 1,
+  "extraction_status": "pending",  # 백그라운드 처리 중
+  ...
+}
+
+# 2. 추출 상태 확인
+GET /api/documents/1/extraction_status/
+
+# 응답
+{
+  "extraction_status": "completed",
+  "page_count": 10,
+  "text_length": 5000
+}
+
+# 3. 수동 텍스트 추출 (필요 시)
+POST /api/documents/1/extract_text/
+```
+
+### Celery Worker 로그 확인
+
+```bash
+# Worker 로그 실시간 확인
+docker-compose logs -f celery_worker
+
+# 특정 태스크 상태 확인
+docker-compose exec backend python manage.py shell
+>>> from celery.result import AsyncResult
+>>> result = AsyncResult('task-id')
+>>> result.status
+```
+
 ## 개발 가이드
 
 ### Docker 명령어
 
 ```bash
-# 컨테이너 시작
+# 컨테이너 시작 (PostgreSQL, Redis, Backend, Celery Worker 모두 시작)
 docker-compose up -d
 
 # 로그 확인
-docker-compose logs -f backend
+docker-compose logs -f backend         # Django 서버
+docker-compose logs -f celery_worker   # Celery Worker
+docker-compose logs -f redis           # Redis
+
+# 모든 서비스 로그
+docker-compose logs -f
 
 # 컨테이너 재시작
 docker-compose restart backend
+docker-compose restart celery_worker
 
 # 컨테이너 중지
 docker-compose down
