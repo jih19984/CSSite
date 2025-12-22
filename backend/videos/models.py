@@ -1,4 +1,5 @@
 from django.db import models
+from pgvector.django import VectorField
 
 
 class Video(models.Model):
@@ -102,6 +103,13 @@ class TranscriptSummary(models.Model):
     content = models.TextField(
         verbose_name='요약 내용',
         help_text='AI가 생성한 요약 텍스트'
+    )
+
+    # 임베딩 벡터 (1536차원 - GMS/OpenAI text-embedding-3-small 기준)
+    embedding = VectorField(
+        dimensions=1536,
+        null=True,
+        blank=True
     )
 
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='생성일')

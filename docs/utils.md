@@ -5,7 +5,7 @@
 ## summary_generator.py
 
 ### 개요
-OpenAI API를 사용하여 논문을 난이도별로 요약하는 유틸리티
+GMS를 통한 OpenAI API를 사용하여 논문을 난이도별로 요약하는 유틸리티
 
 ### 주요 기능
 
@@ -64,10 +64,12 @@ print(summary_text)
 
 ### 환경 설정
 
-`.env` 파일에 OpenAI API 키 필요:
+`.env` 파일에 GMS 키 필요:
 ```
-OPENAI_API_KEY=sk-...
+GMS_KEY=your-gms-key-here
 ```
+
+**참고**: SSAFY GMS 게이트웨이를 통해 OpenAI API에 접근합니다.
 
 ### 비용 최적화
 
