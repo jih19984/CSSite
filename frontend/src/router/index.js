@@ -7,6 +7,7 @@ import Login from '@/pages/Login.vue'
 import Register from '@/pages/Register.vue'
 import MyPage from '@/pages/MyPage.vue'
 import PaperDetail from '@/pages/PaperDetail.vue'
+import PaperRecommendation from '@/pages/PaperRecommendation.vue'
 
 const routes = [
   { 
@@ -43,9 +44,9 @@ const routes = [
     meta: { requiresAuth: true }
   },
   {
-    path: '/history',
-    name: 'History',
-    component: Home, // Placeholder
+    path: '/recommendation',
+    name: 'Recommendation',
+    component: PaperRecommendation,
     meta: { requiresAuth: true }
   }
 ]
