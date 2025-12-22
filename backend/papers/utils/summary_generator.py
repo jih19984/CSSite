@@ -1,13 +1,11 @@
 """
 논문 요약 생성 유틸리티
 
-OpenAI API를 사용하여 논문을 난이도별로 요약합니다.
+GMS를 통한 OpenAI API를 사용하여 논문을 난이도별로 요약합니다.
 """
 
-import os
 import logging
-from openai import OpenAI
-from django.conf import settings
+from config.gms_openai_client import get_gms_openai_client
 
 logger = logging.getLogger(__name__)
 
@@ -64,12 +62,8 @@ class SummaryGenerator:
     }
 
     def __init__(self):
-        """OpenAI 클라이언트 초기화"""
-        api_key = settings.OPENAI_API_KEY
-        if not api_key:
-            raise ValueError("OPENAI_API_KEY is not set in settings")
-
-        self.client = OpenAI(api_key=api_key)
+        """GMS OpenAI 클라이언트 초기화"""
+        self.client = get_gms_openai_client()
         self.model = "gpt-4o-mini"  # 비용 효율적인 모델
 
     def generate(self, title: str, summary: str, level: str) -> str:
@@ -96,24 +90,25 @@ class SummaryGenerator:
         try:
             logger.info(f"Generating {level} summary for paper: {title[:50]}...")
 
-            response = self.client.chat.completions.create(
+            messages = [
+                {
+                    "role": "system",
+                    "content": "당신은 논문을 이해하기 쉽게 설명하는 전문가입니다."
+                },
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ]
+
+            generated_summary = self.client.chat_completion(
+                messages=messages,
                 model=self.model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "당신은 논문을 이해하기 쉽게 설명하는 전문가입니다."
-                    },
-                    {
-                        "role": "user",
-                        "content": prompt
-                    }
-                ],
                 temperature=0.7,
                 max_tokens=2000,
-                timeout=30,  # 30초 타임아웃
+                timeout=30
             )
 
-            generated_summary = response.choices[0].message.content.strip()
             logger.info(f"Successfully generated {level} summary ({len(generated_summary)} chars)")
 
             return generated_summary

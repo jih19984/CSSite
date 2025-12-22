@@ -190,9 +190,6 @@ GOOGLE_CLIENT_SECRET = os.getenv('GOOGLE_CLIENT_SECRET')
 GOOGLE_REDIRECT_URI = os.getenv('GOOGLE_REDIRECT_URI', 'http://localhost:8000/api/auth/google/callback/')
 
 
-# OpenAI Settings
-OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
-
-
-# GMS Settings (SSAFY)
+# OpenAI API via GMS (SSAFY)
+# 모든 OpenAI API 호출은 GMS 게이트웨이를 통해 이루어집니다
 GMS_KEY = os.getenv('GMS_KEY')
