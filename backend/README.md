@@ -58,9 +58,12 @@ cp .env.example .env
 `.env` 파일을 열어 다음 값들을 설정:
 - `SECRET_KEY`: Django 시크릿 키 (프로덕션에서는 반드시 변경)
 - `JWT_SECRET_KEY`: JWT 토큰 시크릿 키 (프로덕션에서는 반드시 변경)
-- `GOOGLE_CLIENT_ID`: Google OAuth 클라이언트 ID
-- `GOOGLE_CLIENT_SECRET`: Google OAuth 클라이언트 시크릿
+- `GOOGLE_CLIENT_ID`: Google OAuth 클라이언트 ID (필수)
+- `GOOGLE_CLIENT_SECRET`: Google OAuth 클라이언트 시크릿 (필수)
 - `GMS_KEY`: SSAFY GMS 키 (OpenAI API 호출용, 필수)
+
+**⚠️ 중요**: Google 로그인을 사용하려면 `GOOGLE_CLIENT_ID`가 반드시 설정되어야 하며,
+프론트엔드의 `.env.development` 파일에도 동일한 Client ID를 `VITE_GOOGLE_CLIENT_ID`로 설정해야 합니다.
 
 ### 4. Docker 컨테이너 시작
 
@@ -85,6 +88,9 @@ docker-compose exec backend python manage.py migrate
 
 # 슈퍼유저 생성
 docker-compose exec backend python manage.py createsuperuser
+
+# 초기 데이터 로드
+docker-compose exec backend python load_fixtures.py
 ```
 
 ### 5. 접속
@@ -125,6 +131,9 @@ docker-compose exec backend python manage.py migrate
 
 # 테스트 실행
 docker-compose exec backend python manage.py test
+
+# 초기 데이터 로드
+docker-compose exec backend python load_fixtures.py
 ```
 
 ## Hot Reload

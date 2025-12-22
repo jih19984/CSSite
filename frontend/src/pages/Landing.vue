@@ -31,7 +31,7 @@ import { useAuth } from '@/composables/useAuth'
 
 const router = useRouter()
 const { googleLogin } = useAuth()
-ㅇ
+
 const handleGoogleCallback = async (response) => {
   try {
     await googleLogin(response.credential)
