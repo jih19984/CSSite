@@ -14,13 +14,13 @@
       </div>
     </div>
 
-    <!-- 1. 원본 Abstract 섹션 (항상 표시) -->
+    <!-- 1. 원본 Abstract 섹션 -->
     <div class="section">
       <h2>Abstract</h2>
       <p class="abstract">{{ paper.summary }}</p>
     </div>
 
-    <!-- 2. 난이도별 요약 섹션 (데이터 없어도 표시) -->
+    <!-- 2. 난이도별 요약 섹션 -->
     <div class="section">
       <div class="summary-header">
         <h2>AI Summary</h2>
@@ -29,7 +29,8 @@
             v-for="level in levels" 
             :key="level.value"
             :class="['level-btn', { active: currentLevel === level.value }]"
-            @click="currentLevel = level.value"
+            @click="changeLevel(level.value)"
+            :disabled="generatingLevel === level.value"
           >
             {{ level.label }}
           </button>
@@ -37,10 +38,26 @@
       </div>
       
       <div class="summary-content">
-        <p v-if="currentSummary" class="abstract">{{ currentSummary }}</p>
+        <!-- 요약이 있는 경우 -->
+        <p v-if="currentSummary && !generatingLevel" class="summary-text">{{ currentSummary }}</p>
+        
+        <!-- 요약 생성 중 -->
+        <div v-else-if="generatingLevel === currentLevel" class="generating">
+          <div class="spinner"></div>
+          <p>AI가 요약을 생성하고 있습니다...</p>
+        </div>
+        
+        <!-- 요약이 없는 경우 - 생성 버튼 표시 -->
         <div v-else class="no-summary">
-          <p>⚠️ 해당 난이도의 요약본이 아직 없습니다.</p>
-          <p class="sub-text">논문 추천 메뉴에서 PDF나 YouTube 링크를 입력하여 요약을 생성해보세요.</p>
+          <p class="warning-text">⚠️ 해당 난이도의 요약본이 아직 없습니다.</p>
+          <button @click="generateSummary" class="generate-btn">
+            📝 {{ currentLevel }} 요약 생성하기
+          </button>
+        </div>
+
+        <!-- 에러 메시지 -->
+        <div v-if="summaryError" class="error-message">
+          {{ summaryError }}
         </div>
       </div>
     </div>
@@ -71,6 +88,8 @@ const route = useRoute()
 const paper = ref(null)
 const recommendations = ref([])
 const currentLevel = ref('basic')
+const generatingLevel = ref(null)
+const summaryError = ref('')
 
 const levels = [
   { value: 'basic', label: 'Basic' },
@@ -98,6 +117,40 @@ const loadPaper = async (id) => {
   }
 }
 
+const changeLevel = (level) => {
+  currentLevel.value = level
+  summaryError.value = ''
+}
+
+const generateSummary = async () => {
+  if (!paper.value) return
+  
+  generatingLevel.value = currentLevel.value
+  summaryError.value = ''
+
+  try {
+    const summaryData = await paperService.generateSummary(paper.value.id, currentLevel.value)
+    
+    // 생성된 요약을 paper.summaries에 추가
+    if (!paper.value.summaries) {
+      paper.value.summaries = []
+    }
+    
+    // 기존 요약이 있으면 업데이트, 없으면 추가
+    const existingIndex = paper.value.summaries.findIndex(s => s.level === currentLevel.value)
+    if (existingIndex !== -1) {
+      paper.value.summaries[existingIndex] = summaryData
+    } else {
+      paper.value.summaries.push(summaryData)
+    }
+  } catch (err) {
+    console.error('Failed to generate summary:', err)
+    summaryError.value = err.response?.data?.error || '요약 생성에 실패했습니다. 잠시 후 다시 시도해주세요.'
+  } finally {
+    generatingLevel.value = null
+  }
+}
+
 onMounted(() => {
   loadPaper(route.params.id)
 })
@@ -122,6 +175,11 @@ watch(() => route.params.id, (newId) => {
   font-size: 1rem;
   margin-bottom: 2rem;
   padding: 0;
+  transition: color 0.2s;
+}
+
+.back-btn:hover {
+  color: #495057;
 }
 
 .paper-header {
@@ -141,6 +199,7 @@ watch(() => route.params.id, (newId) => {
   font-size: 2rem;
   margin: 1rem 0;
   color: #2c3e50;
+  line-height: 1.3;
 }
 
 .authors {
@@ -157,8 +216,14 @@ watch(() => route.params.id, (newId) => {
 }
 
 .arxiv-link {
-  color: #42b883;
+  color: #42b983;
   font-weight: 600;
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.arxiv-link:hover {
+  color: #3aa876;
 }
 
 .section {
@@ -174,14 +239,16 @@ watch(() => route.params.id, (newId) => {
 .abstract {
   line-height: 1.8;
   color: #495057;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
 }
 
 .summary-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1rem;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+  gap: 1rem;
 }
 
 .level-tabs {
@@ -204,69 +271,111 @@ watch(() => route.params.id, (newId) => {
   transition: all 0.2s;
 }
 
-.level-btn:hover {
+.level-btn:hover:not(:disabled) {
   color: #212529;
+}
+
+.level-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .level-btn.active {
   background: white;
-  color: #228be6;
+  color: #42b983;
+  font-weight: 600;
   box-shadow: 0 1px 3px rgba(0,0,0,0.1);
 }
 
 .summary-content {
   background: #f8f9fa;
-  padding: 1.5rem;
+  padding: 2rem;
   border-radius: 12px;
-  line-height: 1.6;
+  min-height: 150px;
+}
+
+.summary-text {
+  line-height: 1.8;
+  color: #495057;
+  font-size: 1.05rem;
+  margin: 0;
 }
 
 .no-summary {
+  text-align: center;
+  padding: 2rem;
+}
+
+.warning-text {
   color: #868e96;
-}
-
-.sub-text {
-  font-size: 0.85rem;
-  margin-bottom: 1rem;
-}
-
-.fallback {
-  color: #212529;
-}
-
-.rec-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 1rem;
-}
-
-.rec-card {
-  padding: 1rem;
-  border: 1px solid #e9ecef;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.rec-card:hover {
-  border-color: #42b883;
-  transform: translateY(-2px);
-}
-
-.rec-card h4 {
-  margin: 0 0 0.5rem 0;
+  margin-bottom: 1.5rem;
   font-size: 1rem;
 }
 
-.rec-card p {
-  margin: 0;
-  font-size: 0.8rem;
-  color: #6c757d;
+.generate-btn {
+  padding: 0.875rem 1.75rem;
+  background-color: #42b983;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.generate-btn:hover {
+  background-color: #3aa876;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(66, 185, 131, 0.3);
+}
+
+.generating {
+  text-align: center;
+  padding: 2rem;
+}
+
+.generating .spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #e9ecef;
+  border-top-color: #42b983;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 1rem;
+}
+
+.generating p {
+  color: #868e96;
+  font-size: 1rem;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.error-message {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: #fee;
+  color: #c33;
+  border-radius: 8px;
+  border-left: 4px solid #c33;
 }
 
 .loading {
   display: flex;
   justify-content: center;
-  padding: 4rem;
+  align-items: center;
+  min-height: 400px;
+}
+
+.loading .spinner {
+  width: 50px;
+  height: 50px;
+  border: 4px solid #e9ecef;
+  border-top-color: #42b983;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
 }
 </style>
