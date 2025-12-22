@@ -60,8 +60,7 @@ cp .env.example .env
 - `JWT_SECRET_KEY`: JWT 토큰 시크릿 키 (프로덕션에서는 반드시 변경)
 - `GOOGLE_CLIENT_ID`: Google OAuth 클라이언트 ID
 - `GOOGLE_CLIENT_SECRET`: Google OAuth 클라이언트 시크릿
-- `OPENAI_API_KEY`: OpenAI API 키 (임베딩 생성용)
-- `GMS_KEY`: SSAFY GMS 키 (선택사항)
+- `GMS_KEY`: SSAFY GMS 키 (OpenAI API 호출용, 필수)
 
 ### 4. Docker 컨테이너 시작
 
@@ -159,8 +158,13 @@ Docker 환경에서도 코드 변경 시 자동으로 재시작됩니다.
 ### 선택 환경 변수
 
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: Google OAuth (선택)
-- `OPENAI_API_KEY`: 논문 임베딩 생성 (선택)
-- `GMS_KEY`: SSAFY GMS 연동 (선택)
+
+### OpenAI API 사용
+
+이 프로젝트는 SSAFY GMS 게이트웨이를 통해 OpenAI API를 사용합니다.
+- **요약 생성**: GPT-4o-mini를 사용한 논문/영상 요약
+- **임베딩**: text-embedding-3-small을 사용한 벡터 변환
+- 모든 OpenAI API 호출은 `GMS_KEY`를 통해 인증됩니다
 
 ## 트러블슈팅
 
