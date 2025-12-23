@@ -19,7 +19,7 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 )
 
-// Response interceptor for handling token refresh (simplified)
+// Response interceptor for handling token refresh
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -29,22 +29,27 @@ api.interceptors.response.use(
       try {
         const refreshToken = localStorage.getItem('refresh_token')
         if (refreshToken) {
-          // Use the api instance to ensure baseURL is used
+          // 리프레시 토큰으로 새로운 토큰 요청
           const { data } = await api.post('/auth/token/refresh/', {
             refresh: refreshToken
           })
+          // 새로운 토큰 저장
           localStorage.setItem('access_token', data.access)
+          localStorage.setItem('refresh_token', data.refresh)  // ROTATE_REFRESH_TOKENS 대응
+          // 헤더 업데이트
           api.defaults.headers.common['Authorization'] = `Bearer ${data.access}`
-          
-          // Update the original request header
           originalRequest.headers['Authorization'] = `Bearer ${data.access}`
+          // 원래 요청 재시도
           return api(originalRequest)
         }
       } catch (refreshError) {
-        // Logout if refresh fails
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('refresh_token')
-        window.location.href = '/login'
+        // 리프레시 실패 시 로그아웃 (중복 방지)
+        if (!sessionStorage.getItem('isRefreshing')) {
+          sessionStorage.setItem('isRefreshing', 'true')
+          localStorage.removeItem('access_token')
+          localStorage.removeItem('refresh_token')
+          window.location.href = '/login'
+        }
       }
     }
     return Promise.reject(error)
