@@ -17,7 +17,9 @@ from .serializers import (
     TranscriptSummarySerializer
 )
 from .utils import extract_youtube_id
+from .utils import TranscriptExtractor
 from .utils.embedding import generate_embedding
+from .utils.transcript_summary import generate_summary
 from .tasks import extract_transcript_task, generate_transcript_summary_task
 
 # papers 앱의 모델과 시리얼라이저 임포트
@@ -147,7 +149,7 @@ class VideoViewSet(viewsets.ModelViewSet):
     @swagger_auto_schema(
         method='post',
         operation_summary="자막 추출",
-        operation_description="비디오의 자막을 비동기로 추출합니다",
+        operation_description="비디오의 자막을 동기로 추출합니다",
         request_body=openapi.Schema(
             type=openapi.TYPE_OBJECT,
             properties={
@@ -160,17 +162,6 @@ class VideoViewSet(viewsets.ModelViewSet):
         ),
         responses={
             200: VideoTranscriptSerializer,
-            202: openapi.Response(
-                description="자막 추출 작업이 시작됨",
-                schema=openapi.Schema(
-                    type=openapi.TYPE_OBJECT,
-                    properties={
-                        'status': openapi.Schema(type=openapi.TYPE_STRING),
-                        'task_id': openapi.Schema(type=openapi.TYPE_STRING),
-                        'message': openapi.Schema(type=openapi.TYPE_STRING)
-                    }
-                )
-            ),
             400: "잘못된 요청"
         }
     )
@@ -181,56 +172,64 @@ class VideoViewSet(viewsets.ModelViewSet):
 
         language = request.data.get('language', 'en')
 
-        # 기존 자막이 있는지 확인
+        # 기존 자막이 있고 완료된 경우 즉시 반환
         if hasattr(video, 'transcript'):
             transcript = video.transcript
-
-            # 완료된 자막이 있으면 즉시 반환
             if transcript.extraction_status == VideoTranscript.ExtractionStatus.COMPLETED:
                 return Response(
                     VideoTranscriptSerializer(transcript).data,
                     status=status.HTTP_200_OK
                 )
 
-            # 이미 처리 중이면 상태 반환
-            elif transcript.extraction_status == VideoTranscript.ExtractionStatus.PROCESSING:
-                return Response({
-                    'status': 'processing',
-                    'task_id': transcript.task_id,
-                    'message': '자막 추출 중입니다. 잠시 후 다시 요청해주세요.'
-                }, status=status.HTTP_202_ACCEPTED)
+        logger.info(f"Starting synchronous transcript extraction for video {video.id}, language={language}")
 
-            # 실패한 경우 재시도
-            elif transcript.extraction_status == VideoTranscript.ExtractionStatus.FAILED:
-                logger.info(f"Retrying failed transcript extraction for video {video.id}")
-                task = extract_transcript_task.delay(video.id, language)
-                transcript.task_id = task.id
-                transcript.extraction_status = VideoTranscript.ExtractionStatus.PENDING
-                transcript.save(update_fields=['task_id', 'extraction_status'])
+        try:
+            # 동기적으로 자막 추출 수행
+            extractor = TranscriptExtractor()
+            result = extractor.extract(video.youtube_id, language)
+            
+            raw_transcript = result['text']
+            detected_language = result['language']
 
-                return Response({
-                    'status': 'pending',
-                    'task_id': task.id,
-                    'message': '자막 추출 작업이 시작되었습니다.'
-                }, status=status.HTTP_202_ACCEPTED)
+            # 결과 저장 (생성 또는 업데이트)
+            transcript, created = VideoTranscript.objects.update_or_create(
+                video=video,
+                defaults={
+                    'raw_transcript': raw_transcript,
+                    'language': detected_language,
+                    'extraction_status': VideoTranscript.ExtractionStatus.COMPLETED,
+                    'extraction_error': '',
+                    'task_id': 'sync_execution'
+                }
+            )
 
-        # 자막이 없으면 비동기 작업 시작
-        logger.info(f"Starting async transcript extraction for video {video.id}, language={language}")
+            return Response(
+                VideoTranscriptSerializer(transcript).data,
+                status=status.HTTP_200_OK
+            )
 
-        task = extract_transcript_task.delay(video.id, language)
-
-        logger.info(f"Transcript extraction task created: {task.id}")
-
-        return Response({
-            'status': 'pending',
-            'task_id': task.id,
-            'message': '자막 추출 작업이 시작되었습니다. 잠시 후 다시 요청해주세요.'
-        }, status=status.HTTP_202_ACCEPTED)
+        except Exception as e:
+            logger.error(f"Failed to extract transcript: {e}")
+            
+            # 실패 상태 기록
+            VideoTranscript.objects.update_or_create(
+                video=video,
+                defaults={
+                    'extraction_status': VideoTranscript.ExtractionStatus.FAILED,
+                    'extraction_error': str(e),
+                    'task_id': 'sync_execution_failed'
+                }
+            )
+            
+            return Response(
+                {'detail': f'자막 추출 실패: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
     @swagger_auto_schema(
         method='get',
         operation_summary="자막 요약 조회",
-        operation_description="특정 난이도의 자막 요약을 비동기로 조회합니다",
+        operation_description="특정 난이도의 자막 요약을 동기로 조회/생성합니다",
         manual_parameters=[
             openapi.Parameter(
                 'level',
@@ -243,17 +242,6 @@ class VideoViewSet(viewsets.ModelViewSet):
         ],
         responses={
             200: TranscriptSummarySerializer,
-            202: openapi.Response(
-                description="요약 생성 작업이 시작됨",
-                schema=openapi.Schema(
-                    type=openapi.TYPE_OBJECT,
-                    properties={
-                        'status': openapi.Schema(type=openapi.TYPE_STRING),
-                        'task_id': openapi.Schema(type=openapi.TYPE_STRING),
-                        'message': openapi.Schema(type=openapi.TYPE_STRING)
-                    }
-                )
-            ),
             404: "자막을 찾을 수 없음",
             400: "잘못된 요청"
         }
@@ -285,54 +273,62 @@ class VideoViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 요약 확인
+        # 이미 완료된 요약이 있는지 확인
         try:
             summary = TranscriptSummary.objects.get(transcript=transcript, level=level)
-
-            # 완료된 요약이 있으면 즉시 반환
             if summary.generation_status == TranscriptSummary.GenerationStatus.COMPLETED:
-                logger.info(f"Returning completed summary for video {video.id}, level {level}")
                 return Response(
                     TranscriptSummarySerializer(summary).data,
                     status=status.HTTP_200_OK
                 )
-
-            # 이미 처리 중이면 상태 반환
-            elif summary.generation_status == TranscriptSummary.GenerationStatus.PROCESSING:
-                logger.info(f"Summary generation already in progress for video {video.id}, level {level}")
-                return Response({
-                    'status': 'processing',
-                    'task_id': summary.task_id,
-                    'message': '요약 생성 중입니다. 잠시 후 다시 요청해주세요.'
-                }, status=status.HTTP_202_ACCEPTED)
-
-            # 실패한 경우 재시도
-            elif summary.generation_status == TranscriptSummary.GenerationStatus.FAILED:
-                logger.info(f"Retrying failed summary generation for video {video.id}, level {level}")
-                task = generate_transcript_summary_task.delay(transcript.id, level)
-                summary.task_id = task.id
-                summary.generation_status = TranscriptSummary.GenerationStatus.PENDING
-                summary.save(update_fields=['task_id', 'generation_status'])
-
-                return Response({
-                    'status': 'pending',
-                    'task_id': task.id,
-                    'message': '요약 생성 작업이 시작되었습니다.'
-                }, status=status.HTTP_202_ACCEPTED)
-
         except TranscriptSummary.DoesNotExist:
-            # 요약이 없으면 비동기 작업 시작
-            logger.info(f"Starting async summary generation for video {video.id}, level {level}")
+            pass
 
-            task = generate_transcript_summary_task.delay(transcript.id, level)
+        logger.info(f"Starting synchronous summary generation for video {video.id}, level {level}")
 
-            logger.info(f"Summary generation task created: {task.id}")
+        try:
+            # 동기적으로 요약 생성 수행
+            generated_content = generate_summary(
+                title=video.title,
+                transcript=transcript.raw_transcript,
+                level=level
+            )
 
-            return Response({
-                'status': 'pending',
-                'task_id': task.id,
-                'message': '요약 생성 작업이 시작되었습니다. 잠시 후 다시 요청해주세요.'
-            }, status=status.HTTP_202_ACCEPTED)
+            # 결과 저장
+            summary, created = TranscriptSummary.objects.update_or_create(
+                transcript=transcript,
+                level=level,
+                defaults={
+                    'content': generated_content,
+                    'generation_status': TranscriptSummary.GenerationStatus.COMPLETED,
+                    'generation_error': '',
+                    'task_id': 'sync_execution'
+                }
+            )
+
+            return Response(
+                TranscriptSummarySerializer(summary).data,
+                status=status.HTTP_200_OK
+            )
+
+        except Exception as e:
+            logger.error(f"Failed to generate summary: {e}")
+            
+            # 실패 상태 기록
+            TranscriptSummary.objects.update_or_create(
+                transcript=transcript,
+                level=level,
+                defaults={
+                    'generation_status': TranscriptSummary.GenerationStatus.FAILED,
+                    'generation_error': str(e),
+                    'task_id': 'sync_execution_failed'
+                }
+            )
+
+            return Response(
+                {'detail': f'요약 생성 실패: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
     @swagger_auto_schema(
         method='get',

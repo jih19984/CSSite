@@ -14,8 +14,7 @@ from .serializers import (
     PaperSummarySerializer,
     RecommendedPaperSerializer
 )
-from .utils import recommend_similar_papers
-from .tasks import generate_paper_summary_task
+from .utils import recommend_similar_papers, generate_summary, fetch_arxiv_full_text
 from users.models import UserActivityHistory
 from users.utils import log_user_activity
 
@@ -67,7 +66,7 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
     @swagger_auto_schema(
         method='get',
         operation_summary="논문 요약 조회",
-        operation_description="난이도별 논문 요약을 조회합니다. 캐시된 요약이 없으면 생성합니다.",
+        operation_description="난이도별 논문 요약을 동기로 조회/생성합니다.",
         manual_parameters=[
             openapi.Parameter(
                 'level',
@@ -88,17 +87,6 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
         ],
         responses={
             200: PaperSummarySerializer,
-            202: openapi.Response(
-                description="요약 생성 작업이 시작됨",
-                schema=openapi.Schema(
-                    type=openapi.TYPE_OBJECT,
-                    properties={
-                        'status': openapi.Schema(type=openapi.TYPE_STRING, description='작업 상태'),
-                        'task_id': openapi.Schema(type=openapi.TYPE_STRING, description='Celery 작업 ID'),
-                        'message': openapi.Schema(type=openapi.TYPE_STRING, description='안내 메시지')
-                    }
-                )
-            ),
             400: "잘못된 요청",
             500: "요약 생성 실패"
         }
@@ -106,7 +94,7 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['get'], url_path='summary')
     def get_summary(self, request, pk=None):
         """
-        난이도별 요약 조회 (비동기 처리)
+        난이도별 요약 조회 (동기 처리)
 
         GET /api/papers/{id}/summary?level=basic&use_full_text=true
 
@@ -116,7 +104,6 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
 
         응답:
             - 200: 요약이 이미 완료됨 (content 포함)
-            - 202: 요약 생성 작업이 시작됨 (비동기 처리 중)
             - 400: 잘못된 요청
         """
         paper = self.get_object()
@@ -145,74 +132,83 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
         # 1. DB에서 요약 조회
         try:
             summary_obj = PaperSummary.objects.get(paper=paper, level=level)
-
-            # 완료된 요약이 있으면 즉시 반환
             if summary_obj.generation_status == PaperSummary.GenerationStatus.COMPLETED:
-                logger.info(f"Returning completed summary for paper {paper.id}, level {level}")
-
-                # 사용자 활동 로깅 (인증된 사용자만)
-                if request.user.is_authenticated:
-                    try:
-                        log_user_activity(
-                            user=request.user,
-                            activity_type=UserActivityHistory.ActivityType.PAPER_SUMMARY_VIEWED,
-                            content_object=paper,
-                            metadata={'level': level, 'use_full_text': use_full_text}
-                        )
-                    except Exception as e:
-                        logger.warning(f"Failed to log activity: {str(e)}")
-
                 serializer = PaperSummarySerializer(summary_obj)
                 return Response(serializer.data, status=status.HTTP_200_OK)
-
-            # 이미 처리 중이면 상태 반환
-            elif summary_obj.generation_status == PaperSummary.GenerationStatus.PROCESSING:
-                logger.info(f"Summary generation already in progress for paper {paper.id}, level {level}")
-                return Response({
-                    'status': 'processing',
-                    'task_id': summary_obj.task_id,
-                    'message': '요약 생성 중입니다. 잠시 후 다시 요청해주세요.'
-                }, status=status.HTTP_202_ACCEPTED)
-
-            # 실패한 경우 재시도
-            elif summary_obj.generation_status == PaperSummary.GenerationStatus.FAILED:
-                logger.info(f"Retrying failed summary generation for paper {paper.id}, level {level}")
-                task = generate_paper_summary_task.delay(paper.id, level, use_full_text)
-                summary_obj.task_id = task.id
-                summary_obj.generation_status = PaperSummary.GenerationStatus.PENDING
-                summary_obj.save(update_fields=['task_id', 'generation_status'])
-
-                return Response({
-                    'status': 'pending',
-                    'task_id': task.id,
-                    'message': '요약 생성 작업이 시작되었습니다.'
-                }, status=status.HTTP_202_ACCEPTED)
-
         except PaperSummary.DoesNotExist:
-            # 2. 요약이 없으면 비동기 작업 시작
-            logger.info(f"Starting async summary generation for paper {paper.id}, level {level}, use_full_text={use_full_text}")
+            pass
 
-            task = generate_paper_summary_task.delay(paper.id, level, use_full_text)
+        # 2. 동기 요약 생성
+        logger.info(f"Starting synchronous summary generation for paper {paper.id}, level {level}, use_full_text={use_full_text}")
 
-            logger.info(f"Summary generation task created: {task.id}")
+        try:
+            # 요약할 텍스트 결정 (전문 vs 초록)
+            text_to_summarize = paper.summary
+            if use_full_text:
+                if paper.full_text:
+                    text_to_summarize = paper.full_text
+                else:
+                    try:
+                        logger.info(f"Fetching full text from arXiv: {paper.url}")
+                        fetched_text = fetch_arxiv_full_text(paper.url)
+                        paper.full_text = fetched_text
+                        paper.save(update_fields=['full_text'])
+                        text_to_summarize = fetched_text
+                    except Exception as e:
+                        logger.warning(f"Failed to fetch full text: {e}. Using abstract instead.")
 
-            # 사용자 활동 로깅 (요약 요청)
+            # 동기적으로 요약 생성 수행
+            generated_content = generate_summary(
+                title=paper.title,
+                transcript=text_to_summarize,
+                level=level
+            )
+
+            # 결과 저장
+            summary_obj, created = PaperSummary.objects.update_or_create(
+                paper=paper,
+                level=level,
+                defaults={
+                    'content': generated_content,
+                    'generation_status': PaperSummary.GenerationStatus.COMPLETED,
+                    'generation_error': '',
+                    'task_id': 'sync_execution',
+                    'use_full_text': use_full_text
+                }
+            )
+
+            # 사용자 활동 로깅
             if request.user.is_authenticated:
                 try:
                     log_user_activity(
                         user=request.user,
                         activity_type=UserActivityHistory.ActivityType.PAPER_SUMMARY_REQUESTED,
                         content_object=paper,
-                        metadata={'level': level, 'use_full_text': use_full_text, 'task_id': task.id}
+                        metadata={'level': level, 'use_full_text': use_full_text, 'task_id': 'sync_execution'}
                     )
                 except Exception as e:
                     logger.warning(f"Failed to log activity: {str(e)}")
 
-            return Response({
-                'status': 'pending',
-                'task_id': task.id,
-                'message': '요약 생성 작업이 시작되었습니다. 잠시 후 다시 요청해주세요.'
-            }, status=status.HTTP_202_ACCEPTED)
+            return Response(PaperSummarySerializer(summary_obj).data, status=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Failed to generate summary: {e}")
+            
+            # 실패 상태 기록
+            PaperSummary.objects.update_or_create(
+                paper=paper,
+                level=level,
+                defaults={
+                    'generation_status': PaperSummary.GenerationStatus.FAILED,
+                    'generation_error': str(e),
+                    'task_id': 'sync_execution_failed'
+                }
+            )
+            
+            return Response(
+                {'detail': f'요약 생성 실패: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
     @swagger_auto_schema(
         method='get',

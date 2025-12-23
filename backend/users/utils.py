@@ -114,18 +114,15 @@ def get_user_activity_stats(user: User, days: int = 30) -> Dict[str, int]:
     """
     from django.utils import timezone
     from datetime import timedelta
+    from django.db.models import Count
 
     start_date = timezone.now() - timedelta(days=days)
 
-    activities = UserActivityHistory.objects.filter(
-        user=user,
-        created_at__gte=start_date
+    stats = (
+        UserActivityHistory.objects
+        .filter(user=user, created_at__gte=start_date)
+        .values('activity_type')
+        .annotate(count=Count('id'))
     )
 
-    stats = {}
-    for activity_type, _ in UserActivityHistory.ActivityType.choices:
-        count = activities.filter(activity_type=activity_type).count()
-        if count > 0:
-            stats[activity_type] = count
-
-    return stats
+    return {item['activity_type']: item['count'] for item in stats}
