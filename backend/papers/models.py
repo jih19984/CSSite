@@ -1,6 +1,7 @@
 from django.db import models
 from pgvector.django import VectorField
-
+from django.conf import settings
+from django.core.validators import MinValueValidator, MaxValueValidator
 
 class Category(models.Model):
     """논문 카테고리 (예: cs.AI, cs.CV)"""
@@ -140,3 +141,38 @@ class PaperSummary(models.Model):
 
     def __str__(self):
         return f"{self.paper.title} - {self.level}"
+    
+class Bookmark(models.Model):
+    """논문 북마크"""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='paper_bookmarks')
+    paper = models.ForeignKey(Paper, on_delete=models.CASCADE, related_name='paper_bookmarks')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'paper_bookmarks'
+        unique_together = ['user', 'paper']
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user} - {self.paper}"
+
+class PaperReview(models.Model):
+    """
+    논문 리뷰 모델
+    """
+    paper = models.ForeignKey('Paper', on_delete=models.CASCADE, related_name='paper_reviews')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='paper_reviews')
+    rating = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text="1-5점 사이의 평점"
+    )
+    content = models.TextField(help_text="리뷰 내용")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('paper', 'user')  # 사용자는 논문당 하나의 리뷰만 작성 가능
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Review for '{self.paper.title}' by {self.user.email}"

@@ -277,7 +277,7 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['get'], url_path='reviews', permission_classes=[AllowAny])
     def list_reviews(self, request, pk=None):
         paper = self.get_object()
-        reviews = paper.reviews.all().select_related('user')
+        reviews = paper.paper_reviews.all().select_related('user')
         serializer = PaperReviewSerializer(reviews, many=True)
         return Response(serializer.data)
 
