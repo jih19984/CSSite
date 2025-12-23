@@ -1,67 +1,74 @@
-import { createRouter, createWebHistory } from 'vue-router'
-import { isAuthenticated } from '@/services/authService'
+import { createRouter, createWebHistory } from "vue-router";
+import { isAuthenticated } from "@/services/authService";
 
-import Landing from '@/pages/Landing.vue'
-import Home from '@/pages/Home.vue'
-import Login from '@/pages/Login.vue'
-import Register from '@/pages/Register.vue'
-import MyPage from '@/pages/MyPage.vue'
-import PaperDetail from '@/pages/PaperDetail.vue'
-import PaperRecommendation from '@/pages/PaperRecommendation.vue'
+import Landing from "@/pages/Landing.vue";
+import Home from "@/pages/Home.vue";
+import Login from "@/pages/Login.vue";
+import Register from "@/pages/Register.vue";
+import MyPage from "@/pages/MyPage.vue";
+import PaperDetail from "@/pages/PaperDetail.vue";
+import PaperRecommendation from "@/pages/PaperRecommendation.vue";
+import HistoryDetail from "@/pages/HistoryDetail.vue";
 
 const routes = [
-  { 
-    path: '/', 
-    name: 'Landing',
-    component: Landing 
+  {
+    path: "/",
+    name: "Landing",
+    component: Landing,
   },
-  { 
-    path: '/home', 
-    name: 'Home',
+  {
+    path: "/home",
+    name: "Home",
     component: Home,
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true },
   },
-  { 
-    path: '/login', 
-    name: 'Login',
-    component: Login 
+  {
+    path: "/login",
+    name: "Login",
+    component: Login,
   },
-  { 
-    path: '/register', 
-    name: 'Register',
-    component: Register 
+  {
+    path: "/register",
+    name: "Register",
+    component: Register,
   },
-  { 
-    path: '/paper/:id', 
-    name: 'PaperDetail',
+  {
+    path: "/paper/:id",
+    name: "PaperDetail",
     component: PaperDetail,
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true },
   },
   {
-    path: '/mypage',
-    name: 'MyPage',
+    path: "/mypage",
+    name: "MyPage",
     component: MyPage,
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true },
   },
   {
-    path: '/recommendation',
-    name: 'Recommendation',
+    path: "/recommendation",
+    name: "Recommendation",
     component: PaperRecommendation,
-    meta: { requiresAuth: true }
-  }
-]
+    meta: { requiresAuth: true },
+  },
+  {
+    path: "/history/:id",
+    name: "HistoryDetail",
+    component: HistoryDetail,
+    meta: { requiresAuth: true },
+  },
+];
 
 const router = createRouter({
   history: createWebHistory(),
   routes,
-})
+});
 
 router.beforeEach((to, from, next) => {
   if (to.meta.requiresAuth && !isAuthenticated()) {
-    next('/login')
+    next("/login");
   } else {
-    next()
+    next();
   }
-})
+});
 
-export default router
+export default router;

@@ -66,16 +66,35 @@ const route = useRoute()
 
 const currentRoute = computed(() => route.name)
 
-// Mock history data
-const historyItems = ref([
-  { id: 1, title: 'Attention Is All You Need' },
-  { id: 2, title: 'BERT: Pre-training of Deep Bidirectional Transformers' },
-  { id: 3, title: 'GPT-3: Language Models are Few-Shot Learners' },
-])
+// Load recent history from localStorage
+const historyItems = ref([])
+
+const loadHistory = () => {
+  const raw = localStorage.getItem('recent_history')
+  if (!raw) return
+  try {
+    const arr = JSON.parse(raw)
+    historyItems.value = Array.isArray(arr) ? arr : []
+  } catch (e) {
+    console.error('Failed to parse recent_history', e)
+    historyItems.value = []
+  }
+}
+
+loadHistory()
 
 const goToHistory = (item) => {
-  console.log('Go to history:', item)
+  if (!item || !item.id) return
+  router.push(`/history/${item.id}`)
 }
+
+// Listen for storage changes from other tabs/windows
+window.addEventListener('storage', (e) => {
+  if (e.key === 'recent_history') loadHistory()
+})
+
+// Custom event for same-tab updates
+window.addEventListener('recent_history_updated', () => loadHistory())
 </script>
 
 <style scoped>
