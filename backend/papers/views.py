@@ -240,7 +240,19 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
         if not created:
             bookmark.delete()
             return Response({'status': 'unbookmarked', 'bookmarked': False}, status=status.HTTP_200_OK)
-            
+        
+        # 사용자 활동 로깅 (북마크 생성 시)
+        try:
+            log_user_activity(
+                user=user,
+                activity_type=UserActivityHistory.ActivityType.PAPER_BOOKMARKED,
+                content_object=paper,
+                metadata={'bookmark_id': bookmark.id}
+            )
+        except Exception as e:
+            # 모델에 PAPER_BOOKMARKED가 없거나 로깅 실패 시 로그만 남김
+            logger.warning(f"Failed to log bookmark activity: {str(e)}")
+
         return Response({'status': 'bookmarked', 'bookmarked': True}, status=status.HTTP_201_CREATED)
 
     @swagger_auto_schema(
