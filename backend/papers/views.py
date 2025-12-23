@@ -160,7 +160,7 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
             # 동기적으로 요약 생성 수행
             generated_content = generate_summary(
                 title=paper.title,
-                text=text_to_summarize,
+                transcript=text_to_summarize,
                 level=level
             )
 

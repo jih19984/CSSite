@@ -50,7 +50,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
 
     @swagger_auto_schema(
         operation_summary="PDF 문서 업로드",
-        operation_description="PDF 파일을 업로드하고 백그라운드에서 텍스트를 추출합니다",
+        operation_description="PDF 파일을 업로드하고 동기적으로 텍스트를 추출합니다",
         request_body=DocumentUploadSerializer,
         responses={
             201: DocumentDetailSerializer,
@@ -58,8 +58,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
         }
     )
     def create(self, request, *args, **kwargs):
-        """PDF 파일 업로드 (비동기 텍스트 추출)"""
-        from .tasks import extract_text_task
+        """PDF 파일 업로드 (동기 텍스트 추출)"""
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -74,19 +73,29 @@ class DocumentViewSet(viewsets.ModelViewSet):
             file=uploaded_file,
             file_name=uploaded_file.name,
             file_size=uploaded_file.size,
-            extraction_status=Document.ExtractionStatus.PENDING
+            extraction_status=Document.ExtractionStatus.PENDING # 초기 상태
         )
 
-        # 백그라운드에서 텍스트 추출
+        # 동기적으로 텍스트 추출
         if extract_text_flag:
-            task = extract_text_task.delay(document.id)
-            document.task_id = task.id
-            document.save(update_fields=['task_id'])
-
-            logger.info(
-                f"Document {document.id} created. "
-                f"Text extraction task started: {task.id}"
-            )
+            logger.info(f"Starting synchronous text extraction for document {document.id}")
+            try:
+                # 유틸리티 함수 호출 (파일 객체 또는 경로 전달)
+                extracted_text = extract_text_from_pdf(document.file)
+                
+                document.extracted_text = extracted_text
+                document.extraction_status = Document.ExtractionStatus.COMPLETED
+                document.extraction_error = ''
+                document.task_id = 'sync_execution'
+                document.save()
+                
+            except Exception as e:
+                logger.error(f"Text extraction failed: {e}")
+                document.extraction_status = Document.ExtractionStatus.FAILED
+                document.extraction_error = str(e)
+                document.task_id = 'sync_execution_failed'
+                document.save()
+                # 실패하더라도 문서는 생성되었으므로 201 반환 (상태 필드로 확인 가능)
 
         return Response(
             DocumentDetailSerializer(document).data,
@@ -131,17 +140,15 @@ class DocumentViewSet(viewsets.ModelViewSet):
     @swagger_auto_schema(
         method='post',
         operation_summary="텍스트 수동 추출",
-        operation_description="문서의 텍스트를 수동으로 추출합니다 (백그라운드 작업)",
+        operation_description="문서의 텍스트를 수동으로 추출합니다 (동기 처리)",
         responses={
-            202: "작업 시작됨",
+            200: "추출 완료",
             400: "잘못된 요청"
         }
     )
     @action(detail=True, methods=['post'])
     def extract_text(self, request, pk=None):
-        """텍스트 수동 추출 (비동기)"""
-        from .tasks import extract_text_task
-
+        """텍스트 수동 추출 (동기)"""
         document = self.get_object()
 
         if document.extraction_status == Document.ExtractionStatus.COMPLETED:
@@ -150,26 +157,26 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if document.extraction_status == Document.ExtractionStatus.PROCESSING:
-            return Response(
-                {'detail': '이미 텍스트 추출 작업이 진행 중입니다'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # 백그라운드 작업 시작
-        task = extract_text_task.delay(document.id)
-        document.task_id = task.id
-        document.extraction_status = Document.ExtractionStatus.PENDING
-        document.save(update_fields=['task_id', 'extraction_status'])
-
-        return Response(
-            {
-                'detail': '텍스트 추출 작업이 시작되었습니다',
-                'task_id': task.id,
-                'extraction_status': document.extraction_status
-            },
-            status=status.HTTP_202_ACCEPTED
-        )
+        logger.info(f"Starting synchronous text extraction for document {document.id}")
+        
+        try:
+            extracted_text = extract_text_from_pdf(document.file)
+            
+            document.extracted_text = extracted_text
+            document.extraction_status = Document.ExtractionStatus.COMPLETED
+            document.extraction_error = ''
+            document.task_id = 'sync_execution'
+            document.save()
+            
+            return Response(DocumentDetailSerializer(document).data, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            logger.error(f"Text extraction failed: {e}")
+            document.extraction_status = Document.ExtractionStatus.FAILED
+            document.extraction_error = str(e)
+            document.save()
+            
+            return Response({'detail': f'텍스트 추출 실패: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     @swagger_auto_schema(
         method='get',
