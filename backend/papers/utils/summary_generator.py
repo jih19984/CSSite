@@ -24,9 +24,19 @@ class SummaryGenerator:
 - 논문이 왜 중요한지, 무엇을 해결하려는지 설명
 - 3-5문단으로 요약
 - 한글로 작성
+- 요약 마지막에 **"주요 용어 정리"** 섹션을 추가하여 핵심 용어 3-5개를 쉽게 설명
 
 논문 제목: {title}
 논문 요약: {summary}
+
+출력 형식:
+[요약 내용]
+
+---
+**주요 용어 정리**
+- 용어1: 설명
+- 용어2: 설명
+- 용어3: 설명
 """,
         'intermediate': """
 당신은 중급 수준의 독자를 위한 논문 설명가입니다.
@@ -39,9 +49,19 @@ class SummaryGenerator:
 - 주요 결과와 기여도 설명
 - 5-7문단으로 요약
 - 한글로 작성
+- 요약 마지막에 **"주요 용어 정리"** 섹션을 추가하여 핵심 기술 용어 5-7개를 설명
 
 논문 제목: {title}
 논문 요약: {summary}
+
+출력 형식:
+[요약 내용]
+
+---
+**주요 용어 정리**
+- 용어1: 설명
+- 용어2: 설명
+- 용어3: 설명
 """,
         'advanced': """
 당신은 전문가를 위한 논문 분석가입니다.
@@ -55,9 +75,19 @@ class SummaryGenerator:
 - 관련 연구와의 비교
 - 7-10문단으로 상세히 요약
 - 한글로 작성
+- 요약 마지막에 **"핵심 개념 및 용어"** 섹션을 추가하여 전문 용어, 알고리즘, 기법 등 7-10개를 상세히 설명
 
 논문 제목: {title}
 논문 요약: {summary}
+
+출력 형식:
+[요약 내용]
+
+---
+**핵심 개념 및 용어**
+- 용어1: 상세 설명 (필요시 수식이나 예시 포함)
+- 용어2: 상세 설명
+- 용어3: 상세 설명
 """
     }
 
@@ -66,14 +96,15 @@ class SummaryGenerator:
         self.client = get_gms_openai_client()
         self.model = "gpt-4o-mini"  # 비용 효율적인 모델
 
-    def generate(self, title: str, summary: str, level: str) -> str:
+    def generate(self, title: str, summary: str, level: str, full_text: str = None) -> str:
         """
         논문 요약 생성
 
         Args:
             title: 논문 제목
-            summary: 논문 원본 요약
+            summary: 논문 원본 요약 (abstract)
             level: 난이도 (basic, intermediate, advanced)
+            full_text: 논문 전문 (선택사항, 제공시 summary 대신 사용)
 
         Returns:
             생성된 요약 텍스트
@@ -85,7 +116,16 @@ class SummaryGenerator:
         if level not in self.LEVEL_PROMPTS:
             raise ValueError(f"Invalid level: {level}. Must be one of: basic, intermediate, advanced")
 
-        prompt = self.LEVEL_PROMPTS[level].format(title=title, summary=summary)
+        # full_text가 제공되면 사용, 아니면 abstract 사용
+        content = full_text if full_text else summary
+
+        # full_text가 너무 길면 잘라내기 (토큰 제한 고려)
+        max_chars = 15000  # 약 4000 토큰
+        if len(content) > max_chars:
+            logger.warning(f"Content too long ({len(content)} chars), truncating to {max_chars}")
+            content = content[:max_chars] + "\n\n[나머지 내용 생략...]"
+
+        prompt = self.LEVEL_PROMPTS[level].format(title=title, summary=content)
 
         try:
             logger.info(f"Generating {level} summary for paper: {title[:50]}...")
@@ -130,17 +170,18 @@ def get_generator() -> SummaryGenerator:
     return _generator
 
 
-def generate_summary(title: str, summary: str, level: str) -> str:
+def generate_summary(title: str, summary: str, level: str, full_text: str = None) -> str:
     """
     편의 함수: 논문 요약 생성
 
     Args:
         title: 논문 제목
-        summary: 논문 원본 요약
+        summary: 논문 원본 요약 (abstract)
         level: 난이도 (basic, intermediate, advanced)
+        full_text: 논문 전문 (선택사항)
 
     Returns:
         생성된 요약 텍스트
     """
     generator = get_generator()
-    return generator.generate(title, summary, level)
+    return generator.generate(title, summary, level, full_text)
