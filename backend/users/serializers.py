@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from .models import UserActivityHistory
 
 User = get_user_model()
 
@@ -78,3 +79,32 @@ class TokenSerializer(serializers.Serializer):
     access = serializers.CharField()
     refresh = serializers.CharField()
     user = UserSerializer()
+
+
+class UserActivityHistorySerializer(serializers.ModelSerializer):
+    """사용자 활동 히스토리 시리얼라이저"""
+
+    activity_type_display = serializers.CharField(
+        source='get_activity_type_display',
+        read_only=True
+    )
+    content_type_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserActivityHistory
+        fields = [
+            'id',
+            'activity_type',
+            'activity_type_display',
+            'content_type_name',
+            'object_id',
+            'metadata',
+            'created_at'
+        ]
+        read_only_fields = ['id', 'created_at']
+
+    def get_content_type_name(self, obj):
+        """관련 객체의 모델명 반환"""
+        if obj.content_type:
+            return obj.content_type.model
+        return None

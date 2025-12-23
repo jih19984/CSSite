@@ -12,6 +12,10 @@ urlpatterns = [
     # 사용자 프로필
     path('me/', views.me_view, name='me'),
 
+    # 사용자 활동 히스토리
+    path('activity-history/', views.activity_history_view, name='activity_history'),
+    path('activity-stats/', views.activity_stats_view, name='activity_stats'),
+
     # Google OAuth
     path('google/', views.google_auth_view, name='google_auth'),
 ]

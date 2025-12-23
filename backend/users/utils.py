@@ -1,0 +1,123 @@
+"""
+사용자 활동 히스토리 유틸리티
+"""
+
+import logging
+from typing import Optional, Dict, Any
+from django.contrib.contenttypes.models import ContentType
+from .models import UserActivityHistory, User
+
+logger = logging.getLogger(__name__)
+
+
+def log_user_activity(
+    user: User,
+    activity_type: str,
+    content_object: Optional[Any] = None,
+    metadata: Optional[Dict[str, Any]] = None
+) -> UserActivityHistory:
+    """
+    사용자 활동을 히스토리에 기록
+
+    Args:
+        user: 사용자 객체
+        activity_type: 활동 유형 (UserActivityHistory.ActivityType의 값)
+        content_object: 관련 객체 (Paper, Video, Document 등)
+        metadata: 추가 메타데이터 (level, task_id 등)
+
+    Returns:
+        UserActivityHistory: 생성된 히스토리 객체
+
+    Examples:
+        # 논문 요약 요청 기록
+        log_user_activity(
+            user=request.user,
+            activity_type=UserActivityHistory.ActivityType.PAPER_SUMMARY_REQUESTED,
+            content_object=paper,
+            metadata={'level': 'basic', 'use_full_text': True}
+        )
+
+        # 비디오 등록 기록
+        log_user_activity(
+            user=request.user,
+            activity_type=UserActivityHistory.ActivityType.VIDEO_CREATED,
+            content_object=video,
+            metadata={'youtube_id': video.youtube_id}
+        )
+    """
+    try:
+        content_type = None
+        object_id = None
+
+        if content_object is not None:
+            content_type = ContentType.objects.get_for_model(content_object)
+            object_id = content_object.pk
+
+        history = UserActivityHistory.objects.create(
+            user=user,
+            activity_type=activity_type,
+            content_type=content_type,
+            object_id=object_id,
+            metadata=metadata or {}
+        )
+
+        logger.debug(
+            f"Activity logged: {user.email} - {activity_type} - "
+            f"{content_object.__class__.__name__ if content_object else 'None'}:{object_id}"
+        )
+
+        return history
+
+    except Exception as e:
+        logger.error(f"Failed to log user activity: {str(e)}", exc_info=True)
+        # 히스토리 기록 실패해도 메인 로직에 영향 없도록
+        raise
+
+
+def get_user_recent_activities(user: User, limit: int = 20) -> list:
+    """
+    사용자의 최근 활동 목록 조회
+
+    Args:
+        user: 사용자 객체
+        limit: 조회할 최대 개수
+
+    Returns:
+        list: 최근 활동 히스토리 목록
+    """
+    return list(
+        UserActivityHistory.objects
+        .filter(user=user)
+        .select_related('content_type')
+        .order_by('-created_at')[:limit]
+    )
+
+
+def get_user_activity_stats(user: User, days: int = 30) -> Dict[str, int]:
+    """
+    사용자의 활동 통계
+
+    Args:
+        user: 사용자 객체
+        days: 통계 기간 (일)
+
+    Returns:
+        dict: 활동 유형별 카운트
+    """
+    from django.utils import timezone
+    from datetime import timedelta
+
+    start_date = timezone.now() - timedelta(days=days)
+
+    activities = UserActivityHistory.objects.filter(
+        user=user,
+        created_at__gte=start_date
+    )
+
+    stats = {}
+    for activity_type, _ in UserActivityHistory.ActivityType.choices:
+        count = activities.filter(activity_type=activity_type).count()
+        if count > 0:
+            stats[activity_type] = count
+
+    return stats
