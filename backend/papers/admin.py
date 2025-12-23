@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Category, Topic, Paper, PaperSummary, PaperReview
+from .models import Category, Topic, Paper, PaperSummary, PaperReview, Bookmark
 
 
 @admin.register(Category)
@@ -62,3 +62,10 @@ class PaperReviewAdmin(admin.ModelAdmin):
     list_filter = ('rating', 'created_at')
     search_fields = ('paper__title', 'user__email', 'content')
     ordering = ('-created_at',)
+
+
+@admin.register(Bookmark)
+class BookmarkAdmin(admin.ModelAdmin):
+    list_display = ['user', 'paper', 'created_at']
+    list_filter = ['created_at']
+    search_fields = ['user__email', 'paper__title']
