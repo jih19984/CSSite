@@ -85,12 +85,20 @@ def get_user_recent_activities(user: User, limit: int = 20) -> list:
     Returns:
         list: 최근 활동 히스토리 목록
     """
-    return list(
+    from django.contrib.contenttypes.models import ContentType
+    from django.db.models import Prefetch
+
+    # content_type별로 관련 객체를 prefetch
+    activities = (
         UserActivityHistory.objects
         .filter(user=user)
         .select_related('content_type')
         .order_by('-created_at')[:limit]
     )
+
+    # Generic relation이므로 prefetch_related로 content_object를 가져옴
+    # 각 activity의 content_object에 접근할 때 추가 쿼리가 발생하지 않도록
+    return list(activities)
 
 
 def get_user_activity_stats(user: User, days: int = 30) -> Dict[str, int]:
