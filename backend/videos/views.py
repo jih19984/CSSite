@@ -119,18 +119,6 @@ class VideoViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_201_CREATED
                 )
 
-        # 사용자 활동 로깅 (비디오 등록)
-        if request.user.is_authenticated:
-            try:
-                log_user_activity(
-                    user=request.user,
-                    activity_type=UserActivityHistory.ActivityType.VIDEO_CREATED,
-                    content_object=video,
-                    metadata={'youtube_id': youtube_id, 'language': language}
-                )
-            except Exception as e:
-                logger.warning(f"Failed to log video creation activity: {str(e)}")
-
         return Response(
             VideoDetailSerializer(video).data,
             status=status.HTTP_201_CREATED
@@ -319,18 +307,6 @@ class VideoViewSet(viewsets.ModelViewSet):
                 }
             )
 
-            # 사용자 활동 로깅 (요약 조회/생성)
-            if request.user.is_authenticated:
-                try:
-                    log_user_activity(
-                        user=request.user,
-                        activity_type=UserActivityHistory.ActivityType.VIDEO_SUMMARY_REQUESTED,
-                        content_object=video,
-                        metadata={'level': level, 'transcript_id': transcript.id}
-                    )
-                except Exception as e:
-                    logger.warning(f"Failed to log video summary activity: {str(e)}")
-
             return Response(
                 TranscriptSummarySerializer(summary).data,
                 status=status.HTTP_200_OK
@@ -412,6 +388,36 @@ class VideoViewSet(viewsets.ModelViewSet):
         recommended_papers = Paper.objects.annotate(
             distance=CosineDistance('embedding', summary.embedding)
         ).order_by('distance')[:5]  # 상위 5개 추천
+
+        # 사용자 활동 로깅 (추천 세션 저장) -> 중복 방지 (5초 내 동일 세션 무시)
+        from django.utils import timezone
+        import datetime
+
+        if request.user.is_authenticated:
+            try:
+                # 최근 5초 내 동일한 추천 세션이 있는지 확인
+                recent_duplicate = UserActivityHistory.objects.filter(
+                    user=request.user,
+                    activity_type=UserActivityHistory.ActivityType.RECOMMENDATION_SESSION,
+                    created_at__gte=timezone.now() - datetime.timedelta(seconds=5),
+                    object_id=video.id
+                ).exists()
+
+                if not recent_duplicate:
+                    log_user_activity(
+                        user=request.user,
+                        activity_type=UserActivityHistory.ActivityType.RECOMMENDATION_SESSION,
+                        content_object=video,
+                        metadata={
+                            'level': level,
+                            'youtube_id': video.youtube_id,
+                            'video_title': video.title,
+                            'transcript_summary_id': summary.id,
+                            'recommended_paper_ids': [p.id for p in recommended_papers]
+                        }
+                    )
+            except Exception as e:
+                logger.warning(f"Failed to log recommendation session: {str(e)}")
 
         return Response(
             PaperListSerializer(recommended_papers, many=True).data,

@@ -23,7 +23,21 @@
         <span>또는</span>
       </div>
 
-      <div id="google-btn" class="google-btn"></div>
+      <!-- Google Login Button (HTML API) -->
+      <div id="g_id_onload"
+           :data-client_id="googleClientId"
+           data-callback="handleGoogleCallback"
+           data-auto_prompt="false">
+      </div>
+      <div class="g_id_signin"
+           data-type="standard"
+           data-size="large"
+           data-theme="outline"
+           data-text="sign_in_with"
+           data-shape="rectangular"
+           data-logo_alignment="left"
+           data-width="320">
+      </div>
       
       <div class="links">
         <router-link to="/register">회원가입</router-link>
@@ -43,6 +57,7 @@ const { loginUser, googleLogin, isLoading, error } = useAuth()
 
 const email = ref('')
 const password = ref('')
+const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
 
 const handleLogin = async () => {
   try {
@@ -53,7 +68,8 @@ const handleLogin = async () => {
   }
 }
 
-const handleGoogleCallback = async (response) => {
+// Global callback for Google Sign-In
+window.handleGoogleCallback = async (response) => {
   try {
     await googleLogin(response.credential)
     router.push('/home')
@@ -61,19 +77,6 @@ const handleGoogleCallback = async (response) => {
     console.error('Google login error:', err)
   }
 }
-
-onMounted(() => {
-  if (window.google) {
-    window.google.accounts.id.initialize({
-      client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
-      callback: handleGoogleCallback
-    })
-    window.google.accounts.id.renderButton(
-      document.getElementById("google-btn"),
-      { theme: "outline", size: "large", width: "100%" } // customization attributes
-    )
-  }
-})
 </script>
 
 <style scoped>

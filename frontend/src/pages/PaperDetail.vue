@@ -39,13 +39,16 @@
       </div>
 
       <div class="summary-content">
-        <p v-if="currentSummary" class="abstract">{{ currentSummary }}</p>
+        <div v-if="isGenerating" class="generating-box">
+          <div class="spinner-small"></div>
+          <p>AI가 논문을 요약하고 있습니다... (약 10~20초 소요)</p>
+        </div>
+        <div v-else-if="currentSummary" class="markdown-body" v-html="renderedSummary"></div>
         <div v-else class="no-summary">
-          <p>⚠️ 해당 난이도의 요약본이 아직 없습니다.</p>
-          <p class="sub-text">
-            논문 추천 메뉴에서 PDF나 YouTube 링크를 입력하여 요약을
-            생성해보세요.
-          </p>
+          <p>아직 이 난이도의 AI 요약본이 없습니다.</p>
+          <button @click="generateSummary" class="generate-btn">
+            ✨ AI 요약 생성하기
+          </button>
         </div>
       </div>
     </div>
@@ -78,6 +81,8 @@ import { useRoute } from "vue-router";
 import * as paperService from "@/services/paperService";
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 
 const route = useRoute();
 const paper = ref(null);
@@ -97,6 +102,39 @@ const currentSummary = computed(() => {
   );
   return summaryObj ? summaryObj.content : null;
 });
+
+// Markdown rendering computed property
+const renderedSummary = computed(() => {
+  if (!currentSummary.value) return '';
+  const rawHtml = marked.parse(currentSummary.value);
+  return DOMPurify.sanitize(rawHtml);
+});
+
+
+const isGenerating = ref(false);
+
+const generateSummary = async () => {
+  if (!paper.value) return;
+  isGenerating.value = true;
+  try {
+    const summary = await paperService.getPaperSummary(paper.value.id, currentLevel.value);
+    
+    // Update local state
+    if (!paper.value.summaries) paper.value.summaries = [];
+    
+    const idx = paper.value.summaries.findIndex(s => s.level === currentLevel.value);
+    if (idx !== -1) {
+      paper.value.summaries[idx] = summary;
+    } else {
+      paper.value.summaries.push(summary);
+    }
+  } catch (e) {
+    console.error("Summary generation failed:", e);
+    alert("요약 생성에 실패했습니다. 잠시 후 다시 시도해주세요.");
+  } finally {
+    isGenerating.value = false;
+  }
+};
 
 const formatDate = (date) => new Date(date).toLocaleDateString();
 
@@ -303,5 +341,106 @@ watch(
   display: flex;
   justify-content: center;
   padding: 4rem;
+}
+
+.generate-btn {
+  background: #42b883;
+  color: white;
+  border: none;
+  padding: 0.8rem 1.5rem;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 1rem;
+  transition: background 0.2s;
+}
+
+.generate-btn:hover {
+  background: #3aa876;
+}
+
+.generating-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2rem;
+  color: #6c757d;
+  gap: 1rem;
+}
+
+.spinner-small {
+  width: 30px;
+  height: 30px;
+  border: 3px solid #e9ecef;
+  border-top-color: #42b883;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Markdown Content Styles */
+.markdown-body {
+  color: #2c3e50;
+  line-height: 1.8;
+  font-size: 1.05rem;
+}
+
+.markdown-body :deep(h1),
+.markdown-body :deep(h2),
+.markdown-body :deep(h3) {
+  margin-top: 2rem;
+  margin-bottom: 1.2rem;
+  color: #1e1e1e;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.markdown-body :deep(h1) {
+  font-size: 1.8rem;
+  border-bottom: 2px solid #e9ecef;
+  padding-bottom: 0.8rem;
+  margin-top: 1rem;
+}
+
+.markdown-body :deep(h2) {
+  font-size: 1.5rem;
+  margin-top: 2.5rem;
+  border-bottom: 1px solid #f1f3f5;
+  padding-bottom: 0.5rem;
+}
+
+.markdown-body :deep(h3) {
+  font-size: 1.25rem;
+  margin-top: 2rem;
+}
+
+.markdown-body :deep(ul),
+.markdown-body :deep(ol) {
+  padding-left: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.markdown-body :deep(li) {
+  margin-bottom: 0.75rem;
+}
+
+.markdown-body :deep(strong) {
+  color: #000;
+  font-weight: 600;
+}
+
+.markdown-body :deep(p) {
+  margin-bottom: 1.5rem;
+  text-align: justify;
+}
+
+.markdown-body :deep(hr) {
+  margin: 3rem 0;
+  border: 0;
+  border-top: 1px solid #dee2e6;
 }
 </style>

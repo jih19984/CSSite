@@ -44,13 +44,37 @@
     </nav>
 
     <!-- Chat History List -->
+    <!-- Chat History List -->
     <div class="history-section">
       <h3 class="section-title">최근 기록</h3>
       <div class="history-list">
-        <!-- Mock Data for now -->
-        <div v-for="item in historyItems" :key="item.id" class="history-item" @click="goToHistory(item)">
-          <span class="history-icon">📄</span>
-          <span class="history-text">{{ item.title }}</span>
+        <div v-if="historyItems.length === 0" class="empty-history">
+          기록이 없습니다.
+        </div>
+        <div 
+          v-for="item in historyItems" 
+          :key="item.id" 
+          class="history-item" 
+          @click="goToHistory(item)"
+          :title="item.content_title"
+        >
+          <div class="history-item-content">
+            <span class="history-icon" v-if="item.activity_type === 'recommendation_session'">📋</span>
+            <span class="history-icon" v-else>
+              {{ item.content_type_name === 'paper' ? '📄' : (item.content_type_name === 'video' ? '📺' : '📁') }}
+            </span>
+            <div class="history-content">
+              <span class="history-text">{{ item.content_title || '제목 없음' }}</span>
+              <!-- <span v-if="item.content_info?.title" class="history-subtext">{{ item.activity_type_display }}</span> -->
+            </div>
+          </div>
+          <button 
+            class="delete-btn" 
+            @click.stop="handleDelete(item.id)"
+            title="기록 삭제"
+          >
+            ×
+          </button>
         </div>
       </div>
     </div>
@@ -58,82 +82,134 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { getActivityHistory, isAuthenticated, deleteActivity } from '@/services/authService'
 
 const router = useRouter()
 const route = useRoute()
 
 const currentRoute = computed(() => route.name)
 
-// Load recent history from localStorage
 const historyItems = ref([])
 
-const loadHistory = () => {
-  const raw = localStorage.getItem('recent_history')
-  if (!raw) return
-  try {
-    const arr = JSON.parse(raw)
-    historyItems.value = Array.isArray(arr) ? arr : []
-  } catch (e) {
-    console.error('Failed to parse recent_history', e)
+const fetchHistory = async () => {
+  if (!isAuthenticated()) {
     historyItems.value = []
+    return
+  }
+  
+  try {
+    const data = await getActivityHistory(10) // 최근 10개만 조회
+    historyItems.value = data
+  } catch (error) {
+    console.error('Failed to fetch activity history:', error)
   }
 }
 
-loadHistory()
-
-const goToHistory = (item) => {
-  if (!item || !item.id) return
-  router.push(`/history/${item.id}`)
+const handleDelete = async (id) => {
+  if (!confirm('이 기록을 삭제하시겠습니까?')) return;
+  
+  try {
+    await deleteActivity(id);
+    await fetchHistory();
+  } catch (error) {
+    console.error('Failed to delete history item:', error);
+    alert('삭제에 실패했습니다.');
+  }
 }
 
-// Listen for storage changes from other tabs/windows
-window.addEventListener('storage', (e) => {
-  if (e.key === 'recent_history') loadHistory()
+const goToHistory = (item) => {
+  // 모든 항목을 히스토리 디테일 페이지로 이동시킴 (통일성 및 '추천 세션'과의 일관성)
+  // 단, 단순 논문 조회(paper_viewed)의 경우 논문 상세로 갈 수도 있지만,
+  // 현재 요구사항(세션 기반 UI)에 맞춰 히스토리 ID로 이동하는 것이 안전함.
+  // 또는 Paper인 경우만 예외적으로 PaperDetail로 보냄.
+  
+  if (item.content_type_name === 'paper' && item.object_id && item.activity_type === 'paper_viewed') {
+    router.push(`/paper/${item.object_id}`)
+    return;
+  }
+  
+  // 그 외(추천 세션, 비디오 등록 등)는 모두 히스토리 상세로 이동
+  if (item.id) {
+    router.push(`/history/${item.id}`)
+  }
+}
+
+onMounted(() => {
+  fetchHistory()
+  window.addEventListener('activity_updated', fetchHistory)
+  window.addEventListener('recent_history_updated', fetchHistory) // Legacy compatibility
 })
 
-// Custom event for same-tab updates
-window.addEventListener('recent_history_updated', () => loadHistory())
+onUnmounted(() => {
+  window.removeEventListener('activity_updated', fetchHistory)
+  window.removeEventListener('recent_history_updated', fetchHistory)
+})
 </script>
 
 <style scoped>
 .sidebar {
-  width: 260px;
+  width: 12px; /* Almost invisible */
   height: 100vh;
-  background-color: #f8f9fa;
+  background-color: #f8f9fa; /* Or transparent? Let's keep a subtle strip */
   border-right: 1px solid #e9ecef;
   display: flex;
   flex-direction: column;
-  padding: 1.5rem;
+  padding: 1.5rem 0.5rem;
   position: fixed;
   left: 0;
   top: 0;
   z-index: 100;
+  overflow: hidden;
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s, background-color 0.3s;
 }
 
+.sidebar:hover {
+  width: 260px;
+  background-color: #f8f9fa;
+  box-shadow: 4px 0 24px rgba(0,0,0,0.1);
+  padding: 1.5rem;
+}
+
+/* Brand Logo */
 .brand-logo {
   font-size: 1.25rem;
   font-weight: 800;
   color: #2c3e50;
-  margin-bottom: 1.5rem;
+  margin-bottom: 2rem;
   cursor: pointer;
-  padding-left: 0.5rem; /* 로고 위치 미세 조정 */
+  padding-left: 0.5rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  height: 30px;
+  opacity: 0; /* Hidden when collapsed */
+  transition: opacity 0.2s;
 }
 
-/* 변경된 네비게이션 스타일 */
+.sidebar:hover .brand-logo {
+  opacity: 1;
+}
+
 .nav-menu {
   display: flex;
-  flex-direction: column; /* 세로 배치 */
+  flex-direction: column;
   gap: 0.5rem;
   margin-bottom: 2rem;
   padding-bottom: 1.5rem;
   border-bottom: 1px solid #e9ecef;
+  opacity: 0; /* Hidden when collapsed */
+  transition: opacity 0.2s;
+}
+
+.sidebar:hover .nav-menu {
+  opacity: 1;
 }
 
 .nav-item {
   width: 100%;
-  padding: 0.6rem 0.8rem;
+  padding: 0.8rem;
   border-radius: 8px;
   border: none;
   background: transparent;
@@ -141,15 +217,71 @@ window.addEventListener('recent_history_updated', () => loadHistory())
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 0.6rem; /* 아이콘과 텍스트 사이 간격 */
+  gap: 1rem;
   transition: all 0.2s;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   font-weight: 500;
+  white-space: nowrap;
+  justify-content: flex-start;
 }
 
 .nav-item svg {
-  width: 18px;
-  height: 18px;
+  min-width: 24px;
+  width: 24px;
+  height: 24px;
+}
+
+/* Hide text when not hovered */
+/* Hide text when not hovered */
+.nav-item span, 
+.section-title, 
+.history-list,
+.history-item .delete-btn {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.sidebar:hover .nav-item span, 
+.sidebar:hover .section-title, 
+.sidebar:hover .history-list {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Actually if width is 12px, icons (24px) will be cut off or look bad. Better to hide icons too?
+   The user said "almost invisible". So lets hide EVERYTHING inside sidebar when collapsed.
+*/
+
+.sidebar > * {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.sidebar:hover > * {
+  opacity: 1;
+}
+
+/* Exception for the sidebar itself background/border */
+
+
+/* Specific adjustments for collapsed state centering */
+.sidebar:not(:hover) .nav-item {
+  justify-content: center;
+}
+.sidebar:not(:hover) .history-item {
+  justify-content: center;
+  padding: 0.8rem 0;
+}
+.sidebar:not(:hover) .history-item-content {
+  justify-content: center;
+  width: 100%;
+  flex: none;
+}
+.sidebar:not(:hover) .brand-logo {
+  text-align: center;
+  padding-left: 0;
+  font-size: 1rem;
 }
 
 .nav-item:hover {
@@ -158,8 +290,8 @@ window.addEventListener('recent_history_updated', () => loadHistory())
 }
 
 .nav-item.active {
-  background-color: #e6f4ea; /* 활성 상태 배경색 (연한 초록) */
-  color: #1e7e34; /* 활성 상태 텍스트색 (진한 초록) */
+  background-color: #e6f4ea;
+  color: #1e7e34;
   font-weight: 600;
 }
 
@@ -170,6 +302,7 @@ window.addEventListener('recent_history_updated', () => loadHistory())
   font-weight: 600;
   margin-bottom: 0.75rem;
   padding-left: 0.5rem;
+  white-space: nowrap;
 }
 
 .history-list {
@@ -177,27 +310,71 @@ window.addEventListener('recent_history_updated', () => loadHistory())
   flex-direction: column;
   gap: 0.5rem;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .history-item {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0.75rem;
+  justify-content: space-between;
+  padding: 0.75rem;
   border-radius: 8px;
   cursor: pointer;
   transition: background-color 0.2s;
-  font-size: 0.85rem;
-  color: #495057;
+  text-decoration: none;
+  color: inherit;
 }
 
 .history-item:hover {
-  background-color: #e9ecef;
+  background-color: #f1f3f5;
+}
+
+.history-item-content {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: 1;
+  overflow: hidden;
+}
+
+.history-icon {
+  font-size: 1.2rem;
+  min-width: 24px;
+  text-align: center;
 }
 
 .history-text {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.history-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
+}
+
+.delete-btn {
+  opacity: 0; /* Hidden by default */
+  background: none;
+  border: none;
+  color: #adb5bd;
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 0 0.25rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.sidebar:hover .history-item:hover .delete-btn {
+  opacity: 1; /* Show only when sidebar AND item are hovered */
+}
+
+.delete-btn:hover {
+  color: #fa5252;
+  transform: scale(1.1);
 }
 </style>

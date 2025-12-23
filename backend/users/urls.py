@@ -14,6 +14,7 @@ urlpatterns = [
 
     # 사용자 활동 히스토리
     path('activity-history/', views.activity_history_view, name='activity_history'),
+    path('activity-history/<int:pk>/', views.activity_history_detail, name='activity_history_detail'),
     path('activity-stats/', views.activity_stats_view, name='activity_stats'),
 
     # Google OAuth

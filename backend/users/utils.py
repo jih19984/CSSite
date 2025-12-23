@@ -89,9 +89,21 @@ def get_user_recent_activities(user: User, limit: int = 20) -> list:
     from django.db.models import Prefetch
 
     # content_type별로 관련 객체를 prefetch
+    # 사이드바에 노출할 중요 활동 유형만 필터링
+    # 사이드바에 노출할 중요 활동 유형만 필터링 (String Literals 사용)
+    visible_types = [
+        'recommendation_session',
+        'paper_viewed',
+        'bookmark_created',
+        'review_created',
+    ]
+    
+    # 디버깅: 필터링 전후 확인 확인 (필요시)
+    # logger.debug(f"Filtering activities for user {user.id} with types: {visible_types}")
+
     activities = (
         UserActivityHistory.objects
-        .filter(user=user)
+        .filter(user=user, activity_type__in=visible_types)
         .select_related('content_type')
         .order_by('-created_at')[:limit]
     )

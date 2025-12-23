@@ -145,6 +145,8 @@ const videoSummaryHtml = computed(() => {
   }
 });
 
+import { getActivityHistory } from "@/services/authService";
+
 const submitYoutube = async () => {
   if (!youtubeLink.value) return;
 
@@ -152,72 +154,49 @@ const submitYoutube = async () => {
   recommendations.value = [];
 
   try {
-    // 1) 비디오 등록 (서버가 이미 존재하면 다른 형태로 반환할 수 있음)
+    // 1) 비디오 등록
     const videoData = await createVideo({
       url: youtubeLink.value,
       extract_transcript: true,
     });
 
-    // 안전하게 video id 추출: direct id 또는 nested video 객체
-    const videoObj = videoData?.id
-      ? videoData
-      : videoData?.video
-      ? videoData.video
-      : null;
+    const videoObj = videoData?.id ? videoData : videoData?.video ? videoData.video : null;
     const videoId = videoObj?.id;
     if (!videoId) throw new Error("비디오 ID를 찾을 수 없습니다.");
-
-    // 현재 유튜브 아이디 보관(임시 뷰용)
-    currentYoutubeId.value = videoObj?.youtube_id || null;
 
     // 2) 자막 추출 재요청(동기 처리)
     await extractTranscript(videoId);
 
     // 3) 요약 생성/조회
     const summaryResp = await getVideoSummary(videoId, "basic");
-    // summaryResp is TranscriptSummarySerializer -> { content, level, ... }
     videoSummary.value = summaryResp?.content || null;
 
-    // 4) 추천 요청
+    // 4) 추천 요청 (이 과정에서 백엔드가 ActivityHistory를 생성함)
     const recs = await getVideoRecommendations(videoId, "basic");
     recommendations.value = recs;
 
-    // 5) 저장: 최근 기록(localStorage)에 추가하고 사이드바에 반영
-    try {
-      const entryId = `video-${videoId}-${Date.now()}`;
-      const entry = {
-        id: entryId,
-        video_id: videoId,
-        youtube_id: videoObj?.youtube_id || null,
-        title:
-          videoObj?.title ||
-          `YouTube Video: ${videoObj?.youtube_id || videoId}`,
-        summary: videoSummary.value,
-        recommendations: recs,
-        created_at: new Date().toISOString(),
-      };
-
-      const raw = localStorage.getItem("recent_history");
-      let arr = [];
-      if (raw) {
-        try {
-          arr = JSON.parse(raw);
-        } catch (e) {
-          arr = [];
+    // 5) 최신 ActivityHistory(방금 생성된 세션)로 리다이렉트
+    // 백엔드에서 recommend_papers 호출 시 세션이 생성되므로, 잠시 후 조회하면 가장 최신 항목입니다.
+    setTimeout(async () => {
+      try {
+        const historyList = await getActivityHistory(1);
+        if (historyList && historyList.length > 0) {
+          const latest = historyList[0];
+          // 타입 체크 없이 바로 이동하거나, 안전하게 체크
+          if (latest.activity_type === 'recommendation_session') {
+            window.dispatchEvent(new Event("activity_updated")); // 사이드바 갱신
+            router.push(`/history/${latest.id}`);
+          } else {
+             // 혹시 다른 활동이 있었다면 경고
+             console.warn("Latest activity is not recommendation_session:", latest);
+             router.push(`/history/${latest.id}`); // 그래도 이동
+          }
         }
+      } catch (e) {
+        console.error("Failed to fetch recent history", e);
       }
-      // prepend, limit to 20
-      arr.unshift(entry);
-      if (arr.length > 20) arr = arr.slice(0, 20);
-      localStorage.setItem("recent_history", JSON.stringify(arr));
-      // notify same-tab listeners
-      window.dispatchEvent(new Event("recent_history_updated"));
+    }, 500);
 
-      // 자동으로 기록 상세 페이지로 이동
-      router.push(`/history/${entryId}`);
-    } catch (e) {
-      console.error("Failed to save recent history", e);
-    }
   } catch (err) {
     console.error(err);
     const msg =
@@ -263,15 +242,12 @@ const submitPdf = () => {
       const docId = uploadResp?.id;
       if (!docId) throw new Error("문서 업로드 실패: ID 없음");
 
-      // 2) request text extraction (server may process synchronously)
+      // 2) text extraction
       try {
         await extractText(docId);
       } catch (e) {
-        // If server says text already extracted, continue; otherwise rethrow
         const detail = e?.response?.data?.detail || e?.message || "";
-        if (/already extracted|이미|추출/.test(detail.toLowerCase())) {
-          console.info("Text already extracted, continuing");
-        } else {
+        if (!/already extracted|이미|추출/.test(detail.toLowerCase())) {
           throw e;
         }
       }
@@ -280,39 +256,27 @@ const submitPdf = () => {
       const summaryResp = await getDocumentSummary(docId, "basic");
       videoSummary.value = summaryResp?.content || null;
 
-      // 4) get recommendations
+      // 4) get recommendations (Backend logs activity)
       const recs = await getDocRecommendations(docId, "basic");
       recommendations.value = recs;
 
-      // 5) save history and navigate
-      try {
-        const entryId = `doc-${docId}-${Date.now()}`;
-        const entry = {
-          id: entryId,
-          document_id: docId,
-          title: selectedFile.value.name,
-          summary: videoSummary.value,
-          recommendations: recs,
-          created_at: new Date().toISOString(),
-        };
-
-        const raw = localStorage.getItem("recent_history");
-        let arr = [];
-        if (raw) {
-          try {
-            arr = JSON.parse(raw);
-          } catch (e) {
-            arr = [];
+      // 5) Redirect via recent history
+      setTimeout(async () => {
+        try {
+          const historyList = await getActivityHistory(1);
+          if (historyList && historyList.length > 0) {
+            const latest = historyList[0];
+            if (latest.activity_type === 'recommendation_session') {
+              window.dispatchEvent(new Event("activity_updated"));
+              router.push(`/history/${latest.id}`);
+              return;
+            }
           }
+        } catch (e) {
+          console.error("Failed to fetch recent history", e);
         }
-        arr.unshift(entry);
-        if (arr.length > 20) arr = arr.slice(0, 20);
-        localStorage.setItem("recent_history", JSON.stringify(arr));
-        window.dispatchEvent(new Event("recent_history_updated"));
-        router.push(`/history/${entryId}`);
-      } catch (e) {
-        console.error("Failed to save recent history", e);
-      }
+      }, 500);
+
     } catch (err) {
       console.error(err);
       const msg =
