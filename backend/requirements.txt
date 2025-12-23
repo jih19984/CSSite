@@ -30,6 +30,3 @@ PyPDF2==3.0.1
 # YouTube Processing
 youtube-transcript-api==1.2.3
 
-# Celery (Async Task Queue)
-celery==5.3.6
-redis==5.0.1

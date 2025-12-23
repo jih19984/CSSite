@@ -14,3 +14,10 @@ export const getRecommendations = async (paperId) => {
   const { data } = await api.get(`/papers/${paperId}/recommendations/`)
   return data
 }
+
+export const getPaperSummary = async (id, level) => {
+  const { data } = await api.get(`/papers/${id}/summary/`, {
+    params: { level }
+  })
+  return data
+}

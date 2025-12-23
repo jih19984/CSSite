@@ -79,6 +79,9 @@ class UserActivityHistory(models.Model):
         DOCUMENT_SUMMARY_REQUESTED = 'document_summary_requested', '문서 요약 요청'
         DOCUMENT_SUMMARY_VIEWED = 'document_summary_viewed', '문서 요약 조회'
 
+        # Recommendations
+        RECOMMENDATION_SESSION = 'recommendation_session', '추천 세션'
+
         # Bookmarks & Reviews
         BOOKMARK_CREATED = 'bookmark_created', '북마크 생성'
         BOOKMARK_DELETED = 'bookmark_deleted', '북마크 삭제'
