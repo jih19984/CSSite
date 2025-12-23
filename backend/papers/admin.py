@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Category, Topic, Paper, PaperSummary
+from .models import Category, Topic, Paper, PaperSummary, PaperReview
 
 
 @admin.register(Category)
@@ -54,3 +54,11 @@ class PaperSummaryAdmin(admin.ModelAdmin):
     list_filter = ['level']
     search_fields = ['paper__title', 'content']
     ordering = ['-created_at']
+
+
+@admin.register(PaperReview)
+class PaperReviewAdmin(admin.ModelAdmin):
+    list_display = ('paper', 'user', 'rating', 'created_at')
+    list_filter = ('rating', 'created_at')
+    search_fields = ('paper__title', 'user__email', 'content')
+    ordering = ('-created_at',)

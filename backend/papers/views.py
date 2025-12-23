@@ -2,17 +2,18 @@ import logging
 from rest_framework import viewsets, filters, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 
-from .models import Paper, PaperSummary
+from .models import Paper, PaperSummary, Bookmark, PaperReview
 from .serializers import (
     PaperListSerializer,
     PaperDetailSerializer,
     PaperSummarySerializer,
-    RecommendedPaperSerializer
+    RecommendedPaperSerializer,
+    PaperReviewSerializer
 )
 from .utils import recommend_similar_papers, generate_summary, fetch_arxiv_full_text
 from users.models import UserActivityHistory
@@ -209,6 +210,118 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
                 {'detail': f'요약 생성 실패: {str(e)}'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
+
+    @swagger_auto_schema(
+        method='post',
+        operation_summary="논문 북마크 토글",
+        operation_description="논문을 북마크에 추가하거나 제거합니다.",
+        responses={
+            200: openapi.Response(
+                description="북마크 상태 변경 성공",
+                schema=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        'status': openapi.Schema(type=openapi.TYPE_STRING, description='bookmarked 또는 unbookmarked'),
+                        'bookmarked': openapi.Schema(type=openapi.TYPE_BOOLEAN)
+                    }
+                )
+            ),
+            401: "인증되지 않은 사용자"
+        }
+    )
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def bookmark(self, request, pk=None):
+        paper = self.get_object()
+        user = request.user
+        
+        # 북마크 토글 (생성 또는 삭제)
+        bookmark, created = Bookmark.objects.get_or_create(user=user, paper=paper)
+        
+        if not created:
+            bookmark.delete()
+            return Response({'status': 'unbookmarked', 'bookmarked': False}, status=status.HTTP_200_OK)
+            
+        return Response({'status': 'bookmarked', 'bookmarked': True}, status=status.HTTP_201_CREATED)
+
+    @swagger_auto_schema(
+        method='get',
+        operation_summary="북마크한 논문 목록",
+        operation_description="사용자가 북마크한 논문 목록을 조회합니다.",
+        responses={
+            200: PaperListSerializer(many=True)
+        }
+    )
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
+    def bookmarks(self, request):
+        """북마크한 논문 목록 조회"""
+        # 현재 사용자가 북마크한 논문의 ID 목록
+        bookmarked_paper_ids = Bookmark.objects.filter(user=request.user).values_list('paper_id', flat=True)
+        
+        # 기존 쿼리셋(필터링, 정렬 포함)을 기반으로 북마크된 논문만 필터링
+        queryset = self.get_queryset().filter(id__in=bookmarked_paper_ids)
+        
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
+
+    @swagger_auto_schema(
+        method='get',
+        operation_summary="논문 리뷰 목록 조회",
+        operation_description="특정 논문에 대한 모든 리뷰를 조회합니다.",
+        responses={200: PaperReviewSerializer(many=True)}
+    )
+    @action(detail=True, methods=['get'], url_path='reviews', permission_classes=[AllowAny])
+    def list_reviews(self, request, pk=None):
+        paper = self.get_object()
+        reviews = paper.reviews.all().select_related('user')
+        serializer = PaperReviewSerializer(reviews, many=True)
+        return Response(serializer.data)
+
+    @swagger_auto_schema(
+        method='post',
+        operation_summary="논문 리뷰 작성",
+        operation_description="특정 논문에 대한 리뷰를 작성합니다. 사용자는 논문당 하나의 리뷰만 작성할 수 있습니다.",
+        request_body=PaperReviewSerializer,
+        responses={
+            201: PaperReviewSerializer,
+            400: "이미 리뷰를 작성했거나 잘못된 요청",
+            401: "인증되지 않은 사용자"
+        }
+    )
+    @action(detail=True, methods=['post'], url_path='reviews/create', permission_classes=[IsAuthenticated])
+    def create_review(self, request, pk=None):
+        paper = self.get_object()
+        user = request.user
+
+        # 이미 리뷰를 작성했는지 확인
+        if PaperReview.objects.filter(paper=paper, user=user).exists():
+            return Response({'detail': '이미 이 논문에 대한 리뷰를 작성했습니다.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        serializer = PaperReviewSerializer(data=request.data)
+        if serializer.is_valid():
+            # user와 paper 정보를 추가하여 저장
+            serializer.save(user=user, paper=paper)
+
+            # 사용자 활동 로깅
+            try:
+                log_user_activity(
+                    user=user,
+                    activity_type=UserActivityHistory.ActivityType.PAPER_REVIEW_CREATED,
+                    content_object=paper,
+                    metadata={
+                        'review_id': serializer.instance.id,
+                        'rating': serializer.validated_data.get('rating')
+                    }
+                )
+            except Exception as e:
+                logger.warning(f"Failed to log activity for review creation: {str(e)}")
+
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     @swagger_auto_schema(
         method='get',
