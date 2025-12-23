@@ -64,7 +64,17 @@ class PaperSummarySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PaperSummary
-        fields = ['paper_id', 'level', 'content']
+        fields = [
+            'paper_id',
+            'level',
+            'content',
+            'generation_status',
+            'generation_error',
+            'use_full_text',
+            'created_at',
+            'updated_at'
+        ]
+        read_only_fields = ['generation_status', 'generation_error', 'created_at', 'updated_at']
 
 
 class RecommendedPaperSerializer(serializers.ModelSerializer):

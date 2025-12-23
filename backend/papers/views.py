@@ -14,7 +14,8 @@ from .serializers import (
     PaperSummarySerializer,
     RecommendedPaperSerializer
 )
-from .utils import generate_summary, recommend_similar_papers, fetch_arxiv_full_text
+from .utils import recommend_similar_papers
+from .tasks import generate_paper_summary_task
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +86,17 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
         ],
         responses={
             200: PaperSummarySerializer,
-            201: PaperSummarySerializer,
+            202: openapi.Response(
+                description="요약 생성 작업이 시작됨",
+                schema=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        'status': openapi.Schema(type=openapi.TYPE_STRING, description='작업 상태'),
+                        'task_id': openapi.Schema(type=openapi.TYPE_STRING, description='Celery 작업 ID'),
+                        'message': openapi.Schema(type=openapi.TYPE_STRING, description='안내 메시지')
+                    }
+                )
+            ),
             400: "잘못된 요청",
             500: "요약 생성 실패"
         }
@@ -93,7 +104,7 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['get'], url_path='summary')
     def get_summary(self, request, pk=None):
         """
-        난이도별 요약 조회 (Lazy Loading)
+        난이도별 요약 조회 (비동기 처리)
 
         GET /api/papers/{id}/summary?level=basic&use_full_text=true
 
@@ -101,8 +112,10 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
             - level (required): basic/intermediate/advanced
             - use_full_text (optional): true이면 논문 전문 사용 (기본값: false, abstract 사용)
 
-        1. DB에 요약이 있으면 즉시 반환
-        2. 없으면 LLM으로 생성 후 DB에 저장하고 반환
+        응답:
+            - 200: 요약이 이미 완료됨 (content 포함)
+            - 202: 요약 생성 작업이 시작됨 (비동기 처리 중)
+            - 400: 잘못된 요청
         """
         paper = self.get_object()
         level = request.query_params.get('level', None)
@@ -127,77 +140,52 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 1. DB에서 캐시된 요약 조회
+        # 1. DB에서 요약 조회
         try:
             summary_obj = PaperSummary.objects.get(paper=paper, level=level)
-            logger.info(f"Cache hit for paper {paper.id}, level {level}")
-            serializer = PaperSummarySerializer(summary_obj)
-            return Response(serializer.data)
+
+            # 완료된 요약이 있으면 즉시 반환
+            if summary_obj.generation_status == PaperSummary.GenerationStatus.COMPLETED:
+                logger.info(f"Returning completed summary for paper {paper.id}, level {level}")
+                serializer = PaperSummarySerializer(summary_obj)
+                return Response(serializer.data, status=status.HTTP_200_OK)
+
+            # 이미 처리 중이면 상태 반환
+            elif summary_obj.generation_status == PaperSummary.GenerationStatus.PROCESSING:
+                logger.info(f"Summary generation already in progress for paper {paper.id}, level {level}")
+                return Response({
+                    'status': 'processing',
+                    'task_id': summary_obj.task_id,
+                    'message': '요약 생성 중입니다. 잠시 후 다시 요청해주세요.'
+                }, status=status.HTTP_202_ACCEPTED)
+
+            # 실패한 경우 재시도
+            elif summary_obj.generation_status == PaperSummary.GenerationStatus.FAILED:
+                logger.info(f"Retrying failed summary generation for paper {paper.id}, level {level}")
+                task = generate_paper_summary_task.delay(paper.id, level, use_full_text)
+                summary_obj.task_id = task.id
+                summary_obj.generation_status = PaperSummary.GenerationStatus.PENDING
+                summary_obj.save(update_fields=['task_id', 'generation_status'])
+
+                return Response({
+                    'status': 'pending',
+                    'task_id': task.id,
+                    'message': '요약 생성 작업이 시작되었습니다.'
+                }, status=status.HTTP_202_ACCEPTED)
 
         except PaperSummary.DoesNotExist:
-            # 2. 캐시 미스 - LLM으로 요약 생성
-            logger.info(f"Cache miss for paper {paper.id}, level {level}. Generating...")
+            # 2. 요약이 없으면 비동기 작업 시작
+            logger.info(f"Starting async summary generation for paper {paper.id}, level {level}, use_full_text={use_full_text}")
 
-            try:
-                # full_text 옵션에 따라 텍스트 준비
-                full_text_content = None
-                if use_full_text:
-                    # DB에 full_text가 있는지 확인
-                    if paper.full_text:
-                        logger.info("Using cached full_text from DB")
-                        full_text_content = paper.full_text
-                    else:
-                        # arXiv에서 PDF 다운로드 및 텍스트 추출
-                        logger.info(f"Fetching full text from arXiv: {paper.url}")
-                        try:
-                            full_text_content = fetch_arxiv_full_text(paper.url)
-                            # DB에 저장 (다음에 재사용)
-                            paper.full_text = full_text_content
-                            paper.save()
-                            logger.info(f"Saved full_text to DB ({len(full_text_content)} chars)")
-                        except Exception as e:
-                            logger.warning(f"Failed to fetch full text: {str(e)}. Falling back to abstract.")
-                            # full_text 추출 실패 시 abstract 사용
-                            full_text_content = None
+            task = generate_paper_summary_task.delay(paper.id, level, use_full_text)
 
-                # LLM 요약 생성
-                generated_content = generate_summary(
-                    title=paper.title,
-                    summary=paper.summary,
-                    level=level,
-                    full_text=full_text_content
-                )
+            logger.info(f"Summary generation task created: {task.id}")
 
-                # DB에 저장 (캐싱)
-                summary_obj = PaperSummary.objects.create(
-                    paper=paper,
-                    level=level,
-                    content=generated_content
-                )
-
-                logger.info(f"Successfully generated and cached summary for paper {paper.id}, level {level}")
-
-                serializer = PaperSummarySerializer(summary_obj)
-                return Response(serializer.data, status=status.HTTP_201_CREATED)
-
-            except ValueError as e:
-                # 유효성 검증 오류
-                logger.error(f"Validation error: {str(e)}")
-                return Response(
-                    {'error': str(e)},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            except Exception as e:
-                # LLM API 호출 실패 등
-                logger.error(f"Failed to generate summary: {str(e)}")
-                return Response(
-                    {
-                        'error': '요약 생성에 실패했습니다. 잠시 후 다시 시도해주세요.',
-                        'detail': str(e)
-                    },
-                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
-                )
+            return Response({
+                'status': 'pending',
+                'task_id': task.id,
+                'message': '요약 생성 작업이 시작되었습니다. 잠시 후 다시 요청해주세요.'
+            }, status=status.HTTP_202_ACCEPTED)
 
     @swagger_auto_schema(
         method='get',
