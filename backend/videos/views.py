@@ -16,8 +16,9 @@ from .serializers import (
     VideoTranscriptSerializer,
     TranscriptSummarySerializer
 )
-from .utils import extract_youtube_id, TranscriptExtractor, TranscriptSummaryGenerator
+from .utils import extract_youtube_id
 from .utils.embedding import generate_embedding
+from .tasks import extract_transcript_task, generate_transcript_summary_task
 
 # papers 앱의 모델과 시리얼라이저 임포트
 from papers.models import Paper
@@ -146,7 +147,7 @@ class VideoViewSet(viewsets.ModelViewSet):
     @swagger_auto_schema(
         method='post',
         operation_summary="자막 추출",
-        operation_description="비디오의 자막을 추출합니다 (자막이 없는 경우)",
+        operation_description="비디오의 자막을 비동기로 추출합니다",
         request_body=openapi.Schema(
             type=openapi.TYPE_OBJECT,
             properties={
@@ -159,48 +160,77 @@ class VideoViewSet(viewsets.ModelViewSet):
         ),
         responses={
             200: VideoTranscriptSerializer,
+            202: openapi.Response(
+                description="자막 추출 작업이 시작됨",
+                schema=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        'status': openapi.Schema(type=openapi.TYPE_STRING),
+                        'task_id': openapi.Schema(type=openapi.TYPE_STRING),
+                        'message': openapi.Schema(type=openapi.TYPE_STRING)
+                    }
+                )
+            ),
             400: "잘못된 요청"
         }
     )
     @action(detail=True, methods=['post'])
     def extract_transcript(self, request, pk=None):
-        """자막 추출 (자막이 없는 경우)"""
+        """자막 추출 (비동기 처리)"""
         video = self.get_object()
-
-        if hasattr(video, 'transcript'):
-            return Response(
-                {'detail': '이미 자막이 존재합니다'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
 
         language = request.data.get('language', 'en')
 
-        try:
-            extractor = TranscriptExtractor()
-            transcript_data = extractor.extract(video.youtube_id, language)
+        # 기존 자막이 있는지 확인
+        if hasattr(video, 'transcript'):
+            transcript = video.transcript
 
-            # 자막 저장
-            transcript = VideoTranscript.objects.create(
-                video=video,
-                raw_transcript=transcript_data['text'],
-                language=transcript_data['language']
-            )
+            # 완료된 자막이 있으면 즉시 반환
+            if transcript.extraction_status == VideoTranscript.ExtractionStatus.COMPLETED:
+                return Response(
+                    VideoTranscriptSerializer(transcript).data,
+                    status=status.HTTP_200_OK
+                )
 
-            return Response(
-                VideoTranscriptSerializer(transcript).data,
-                status=status.HTTP_200_OK
-            )
+            # 이미 처리 중이면 상태 반환
+            elif transcript.extraction_status == VideoTranscript.ExtractionStatus.PROCESSING:
+                return Response({
+                    'status': 'processing',
+                    'task_id': transcript.task_id,
+                    'message': '자막 추출 중입니다. 잠시 후 다시 요청해주세요.'
+                }, status=status.HTTP_202_ACCEPTED)
 
-        except Exception as e:
-            return Response(
-                {'detail': f'자막 추출 실패: {str(e)}'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            # 실패한 경우 재시도
+            elif transcript.extraction_status == VideoTranscript.ExtractionStatus.FAILED:
+                logger.info(f"Retrying failed transcript extraction for video {video.id}")
+                task = extract_transcript_task.delay(video.id, language)
+                transcript.task_id = task.id
+                transcript.extraction_status = VideoTranscript.ExtractionStatus.PENDING
+                transcript.save(update_fields=['task_id', 'extraction_status'])
+
+                return Response({
+                    'status': 'pending',
+                    'task_id': task.id,
+                    'message': '자막 추출 작업이 시작되었습니다.'
+                }, status=status.HTTP_202_ACCEPTED)
+
+        # 자막이 없으면 비동기 작업 시작
+        logger.info(f"Starting async transcript extraction for video {video.id}, language={language}")
+
+        task = extract_transcript_task.delay(video.id, language)
+
+        logger.info(f"Transcript extraction task created: {task.id}")
+
+        return Response({
+            'status': 'pending',
+            'task_id': task.id,
+            'message': '자막 추출 작업이 시작되었습니다. 잠시 후 다시 요청해주세요.'
+        }, status=status.HTTP_202_ACCEPTED)
 
     @swagger_auto_schema(
         method='get',
         operation_summary="자막 요약 조회",
-        operation_description="특정 난이도의 자막 요약을 조회합니다 (없으면 생성)",
+        operation_description="특정 난이도의 자막 요약을 비동기로 조회합니다",
         manual_parameters=[
             openapi.Parameter(
                 'level',
@@ -213,13 +243,24 @@ class VideoViewSet(viewsets.ModelViewSet):
         ],
         responses={
             200: TranscriptSummarySerializer,
+            202: openapi.Response(
+                description="요약 생성 작업이 시작됨",
+                schema=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        'status': openapi.Schema(type=openapi.TYPE_STRING),
+                        'task_id': openapi.Schema(type=openapi.TYPE_STRING),
+                        'message': openapi.Schema(type=openapi.TYPE_STRING)
+                    }
+                )
+            ),
             404: "자막을 찾을 수 없음",
             400: "잘못된 요청"
         }
     )
     @action(detail=True, methods=['get'])
     def summary(self, request, pk=None):
-        """자막 요약 조회 (Lazy Loading - 없으면 생성)"""
+        """자막 요약 조회 (비동기 처리)"""
         video = self.get_object()
 
         if not hasattr(video, 'transcript'):
@@ -237,38 +278,61 @@ class VideoViewSet(viewsets.ModelViewSet):
 
         transcript = video.transcript
 
-        # 이미 존재하는 요약 확인
+        # 자막 추출이 완료되지 않았으면 에러
+        if transcript.extraction_status != VideoTranscript.ExtractionStatus.COMPLETED:
+            return Response(
+                {'detail': '자막 추출이 완료되지 않았습니다. 잠시 후 다시 시도해주세요.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # 요약 확인
         try:
             summary = TranscriptSummary.objects.get(transcript=transcript, level=level)
-            return Response(TranscriptSummarySerializer(summary).data)
 
-        except TranscriptSummary.DoesNotExist:
-            # 요약 생성 (Lazy Loading)
-            try:
-                generator = TranscriptSummaryGenerator()
-                summary_text = generator.generate(
-                    title=video.title,
-                    transcript=transcript.raw_transcript,
-                    level=level
-                )
-
-                # 요약 저장
-                summary = TranscriptSummary.objects.create(
-                    transcript=transcript,
-                    level=level,
-                    content=summary_text
-                )
-
+            # 완료된 요약이 있으면 즉시 반환
+            if summary.generation_status == TranscriptSummary.GenerationStatus.COMPLETED:
+                logger.info(f"Returning completed summary for video {video.id}, level {level}")
                 return Response(
                     TranscriptSummarySerializer(summary).data,
-                    status=status.HTTP_201_CREATED
+                    status=status.HTTP_200_OK
                 )
 
-            except Exception as e:
-                return Response(
-                    {'detail': f'요약 생성 실패: {str(e)}'},
-                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
-                )
+            # 이미 처리 중이면 상태 반환
+            elif summary.generation_status == TranscriptSummary.GenerationStatus.PROCESSING:
+                logger.info(f"Summary generation already in progress for video {video.id}, level {level}")
+                return Response({
+                    'status': 'processing',
+                    'task_id': summary.task_id,
+                    'message': '요약 생성 중입니다. 잠시 후 다시 요청해주세요.'
+                }, status=status.HTTP_202_ACCEPTED)
+
+            # 실패한 경우 재시도
+            elif summary.generation_status == TranscriptSummary.GenerationStatus.FAILED:
+                logger.info(f"Retrying failed summary generation for video {video.id}, level {level}")
+                task = generate_transcript_summary_task.delay(transcript.id, level)
+                summary.task_id = task.id
+                summary.generation_status = TranscriptSummary.GenerationStatus.PENDING
+                summary.save(update_fields=['task_id', 'generation_status'])
+
+                return Response({
+                    'status': 'pending',
+                    'task_id': task.id,
+                    'message': '요약 생성 작업이 시작되었습니다.'
+                }, status=status.HTTP_202_ACCEPTED)
+
+        except TranscriptSummary.DoesNotExist:
+            # 요약이 없으면 비동기 작업 시작
+            logger.info(f"Starting async summary generation for video {video.id}, level {level}")
+
+            task = generate_transcript_summary_task.delay(transcript.id, level)
+
+            logger.info(f"Summary generation task created: {task.id}")
+
+            return Response({
+                'status': 'pending',
+                'task_id': task.id,
+                'message': '요약 생성 작업이 시작되었습니다. 잠시 후 다시 요청해주세요.'
+            }, status=status.HTTP_202_ACCEPTED)
 
     @swagger_auto_schema(
         method='get',
