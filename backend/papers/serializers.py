@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Paper, Category, Topic, PaperSummary
+from .models import Paper, Category, Topic, PaperSummary, PaperReview
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -96,3 +96,11 @@ class RecommendedPaperSerializer(serializers.ModelSerializer):
             'topics',
             'similarity_score',  # 코사인 유사도 (0~1)
         ]
+
+class PaperReviewSerializer(serializers.ModelSerializer):
+    user = serializers.StringRelatedField(read_only=True)
+
+    class Meta:
+        model = PaperReview
+        fields = ['id', 'user', 'paper', 'rating', 'content', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'user', 'paper', 'created_at', 'updated_at']
