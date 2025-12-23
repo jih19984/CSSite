@@ -14,7 +14,7 @@ from .serializers import (
     PaperSummarySerializer,
     RecommendedPaperSerializer
 )
-from .utils import generate_summary, recommend_similar_papers
+from .utils import generate_summary, recommend_similar_papers, fetch_arxiv_full_text
 
 logger = logging.getLogger(__name__)
 
@@ -61,18 +61,52 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
 
         return queryset
 
+    @swagger_auto_schema(
+        method='get',
+        operation_summary="논문 요약 조회",
+        operation_description="난이도별 논문 요약을 조회합니다. 캐시된 요약이 없으면 생성합니다.",
+        manual_parameters=[
+            openapi.Parameter(
+                'level',
+                openapi.IN_QUERY,
+                description='요약 난이도',
+                type=openapi.TYPE_STRING,
+                required=True,
+                enum=['basic', 'intermediate', 'advanced']
+            ),
+            openapi.Parameter(
+                'use_full_text',
+                openapi.IN_QUERY,
+                description='논문 전문(full text) 사용 여부. true면 arXiv에서 PDF를 다운로드하여 전문 사용 (기본값: false, abstract만 사용)',
+                type=openapi.TYPE_BOOLEAN,
+                required=False,
+                default=False
+            ),
+        ],
+        responses={
+            200: PaperSummarySerializer,
+            201: PaperSummarySerializer,
+            400: "잘못된 요청",
+            500: "요약 생성 실패"
+        }
+    )
     @action(detail=True, methods=['get'], url_path='summary')
     def get_summary(self, request, pk=None):
         """
         난이도별 요약 조회 (Lazy Loading)
 
-        GET /api/papers/{id}/summary?level=basic
+        GET /api/papers/{id}/summary?level=basic&use_full_text=true
+
+        Query Parameters:
+            - level (required): basic/intermediate/advanced
+            - use_full_text (optional): true이면 논문 전문 사용 (기본값: false, abstract 사용)
 
         1. DB에 요약이 있으면 즉시 반환
         2. 없으면 LLM으로 생성 후 DB에 저장하고 반환
         """
         paper = self.get_object()
         level = request.query_params.get('level', None)
+        use_full_text = request.query_params.get('use_full_text', 'false').lower() == 'true'
 
         # 레벨 파라미터 검증
         if not level:
@@ -105,11 +139,33 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
             logger.info(f"Cache miss for paper {paper.id}, level {level}. Generating...")
 
             try:
+                # full_text 옵션에 따라 텍스트 준비
+                full_text_content = None
+                if use_full_text:
+                    # DB에 full_text가 있는지 확인
+                    if paper.full_text:
+                        logger.info("Using cached full_text from DB")
+                        full_text_content = paper.full_text
+                    else:
+                        # arXiv에서 PDF 다운로드 및 텍스트 추출
+                        logger.info(f"Fetching full text from arXiv: {paper.url}")
+                        try:
+                            full_text_content = fetch_arxiv_full_text(paper.url)
+                            # DB에 저장 (다음에 재사용)
+                            paper.full_text = full_text_content
+                            paper.save()
+                            logger.info(f"Saved full_text to DB ({len(full_text_content)} chars)")
+                        except Exception as e:
+                            logger.warning(f"Failed to fetch full text: {str(e)}. Falling back to abstract.")
+                            # full_text 추출 실패 시 abstract 사용
+                            full_text_content = None
+
                 # LLM 요약 생성
                 generated_content = generate_summary(
                     title=paper.title,
                     summary=paper.summary,
-                    level=level
+                    level=level,
+                    full_text=full_text_content
                 )
 
                 # DB에 저장 (캐싱)
