@@ -1,7 +1,7 @@
 <template>
   <div class="paper-detail-container" v-if="paper">
     <button @click="$router.back()" class="back-btn">← 돌아가기</button>
-    
+
     <div class="paper-header">
       <div class="tags">
         <span class="category">{{ paper.category.name }}</span>
@@ -10,14 +10,16 @@
       <p class="authors">{{ paper.authors }}</p>
       <div class="meta">
         <span>{{ formatDate(paper.published_at) }}</span>
-        <a :href="paper.url" target="_blank" class="arxiv-link">arXiv 원문 보기</a>
+        <a :href="paper.url" target="_blank" class="arxiv-link"
+          >arXiv 원문 보기</a
+        >
       </div>
     </div>
 
     <!-- 1. 원본 Abstract 섹션 (항상 표시) -->
     <div class="section">
       <h2>Abstract</h2>
-      <p class="abstract">{{ paper.summary }}</p>
+      <div class="abstract" v-html="renderLatex(paper.summary)"></div>
     </div>
 
     <!-- 2. 난이도별 요약 섹션 (데이터 없어도 표시) -->
@@ -25,8 +27,8 @@
       <div class="summary-header">
         <h2>AI Summary</h2>
         <div class="level-tabs">
-          <button 
-            v-for="level in levels" 
+          <button
+            v-for="level in levels"
             :key="level.value"
             :class="['level-btn', { active: currentLevel === level.value }]"
             @click="currentLevel = level.value"
@@ -35,12 +37,15 @@
           </button>
         </div>
       </div>
-      
+
       <div class="summary-content">
         <p v-if="currentSummary" class="abstract">{{ currentSummary }}</p>
         <div v-else class="no-summary">
           <p>⚠️ 해당 난이도의 요약본이 아직 없습니다.</p>
-          <p class="sub-text">논문 추천 메뉴에서 PDF나 YouTube 링크를 입력하여 요약을 생성해보세요.</p>
+          <p class="sub-text">
+            논문 추천 메뉴에서 PDF나 YouTube 링크를 입력하여 요약을
+            생성해보세요.
+          </p>
         </div>
       </div>
     </div>
@@ -49,7 +54,12 @@
     <div class="section recommendations">
       <h2>추천 논문</h2>
       <div v-if="recommendations.length > 0" class="rec-grid">
-        <div v-for="rec in recommendations" :key="rec.id" class="rec-card" @click="$router.push(`/paper/${rec.id}`)">
+        <div
+          v-for="rec in recommendations"
+          :key="rec.id"
+          class="rec-card"
+          @click="$router.push(`/paper/${rec.id}`)"
+        >
           <h4>{{ rec.title }}</h4>
           <p>{{ rec.authors }}</p>
         </div>
@@ -63,48 +73,71 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch, computed } from 'vue'
-import { useRoute } from 'vue-router'
-import * as paperService from '@/services/paperService'
+import { ref, onMounted, watch, computed } from "vue";
+import { useRoute } from "vue-router";
+import * as paperService from "@/services/paperService";
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
 
-const route = useRoute()
-const paper = ref(null)
-const recommendations = ref([])
-const currentLevel = ref('basic')
+const route = useRoute();
+const paper = ref(null);
+const recommendations = ref([]);
+const currentLevel = ref("basic");
 
 const levels = [
-  { value: 'basic', label: 'Basic' },
-  { value: 'intermediate', label: 'Intermediate' },
-  { value: 'advanced', label: 'Advanced' }
-]
+  { value: "basic", label: "Basic" },
+  { value: "intermediate", label: "Intermediate" },
+  { value: "advanced", label: "Advanced" },
+];
 
 const currentSummary = computed(() => {
-  if (!paper.value || !paper.value.summaries) return null
-  const summaryObj = paper.value.summaries.find(s => s.level === currentLevel.value)
-  return summaryObj ? summaryObj.content : null
-})
+  if (!paper.value || !paper.value.summaries) return null;
+  const summaryObj = paper.value.summaries.find(
+    (s) => s.level === currentLevel.value
+  );
+  return summaryObj ? summaryObj.content : null;
+});
 
-const formatDate = (date) => new Date(date).toLocaleDateString()
+const formatDate = (date) => new Date(date).toLocaleDateString();
 
 const loadPaper = async (id) => {
   try {
-    paper.value = null
-    recommendations.value = []
-    paper.value = await paperService.getPaperDetail(id)
+    paper.value = null;
+    recommendations.value = [];
+    paper.value = await paperService.getPaperDetail(id);
     // Fetch recommendations
     // recommendations.value = await paperService.getRecommendations(id)
   } catch (e) {
-    console.error(e)
+    console.error(e);
   }
-}
+};
+
+const renderLatex = (text) => {
+  if (!text) return '';
+  try {
+    // LaTeX 수식을 찾아서 렌더링 (간단한 예시)
+    return text.replace(/\$([^$]+)\$/g, (match, expr) => {
+      try {
+        return katex.renderToString(expr, { throwOnError: false });
+      } catch {
+        return match; // 실패 시 원본 유지
+      }
+    });
+  } catch {
+    return text; // 전체 실패 시 원본 텍스트 반환
+  }
+};
 
 onMounted(() => {
-  loadPaper(route.params.id)
-})
+  loadPaper(route.params.id);
+});
 
-watch(() => route.params.id, (newId) => {
-  if (newId) loadPaper(newId)
-})
+watch(
+  () => route.params.id,
+  (newId) => {
+    if (newId) loadPaper(newId);
+  }
+);
 </script>
 
 <style scoped>
@@ -173,8 +206,10 @@ watch(() => route.params.id, (newId) => {
 
 .abstract {
   line-height: 1.8;
-  color: #495057;
-  font-size: 1.1rem;
+}
+
+.abstract .katex {
+  font-size: 1.1em;
 }
 
 .summary-header {
@@ -211,7 +246,7 @@ watch(() => route.params.id, (newId) => {
 .level-btn.active {
   background: white;
   color: #228be6;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 .summary-content {

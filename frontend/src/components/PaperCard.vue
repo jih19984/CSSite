@@ -17,7 +17,8 @@
     
     <div class="card-footer">
       <span class="published-date">
-        📅 {{ formatDate(paper.published_at) }}
+        <!--날짜 format design 추가하면 좋을듯--> 
+        {{ formatDate(paper.published_at) }}
       </span>
       <button class="detail-button" @click.stop="goToDetail">
         상세보기 →
