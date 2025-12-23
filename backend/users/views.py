@@ -15,8 +15,11 @@ from .serializers import (
     UserRegistrationSerializer,
     UserLoginSerializer,
     GoogleAuthSerializer,
-    TokenSerializer
+    TokenSerializer,
+    UserActivityHistorySerializer
 )
+from .models import UserActivityHistory
+from .utils import get_user_recent_activities, get_user_activity_stats
 
 User = get_user_model()
 
@@ -261,3 +264,81 @@ def google_auth_view(request):
             {'detail': f'인증 실패: {str(e)}'},
             status=status.HTTP_400_BAD_REQUEST
         )
+
+
+@swagger_auto_schema(
+    method='get',
+    operation_summary="사용자 활동 히스토리 조회",
+    operation_description="인증된 사용자의 최근 활동 히스토리 조회",
+    manual_parameters=[
+        openapi.Parameter(
+            'limit',
+            openapi.IN_QUERY,
+            description='조회할 최대 개수 (기본값: 20, 최대: 100)',
+            type=openapi.TYPE_INTEGER,
+            default=20
+        )
+    ],
+    responses={
+        200: openapi.Response(
+            description="활동 히스토리 목록",
+            schema=UserActivityHistorySerializer(many=True)
+        ),
+        401: "인증 실패"
+    }
+)
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def activity_history_view(request):
+    """
+    사용자 활동 히스토리 조회
+    GET /api/auth/activity-history/
+    """
+    limit = int(request.query_params.get('limit', 20))
+    if limit > 100:
+        limit = 100
+
+    activities = get_user_recent_activities(request.user, limit=limit)
+    serializer = UserActivityHistorySerializer(activities, many=True)
+
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+@swagger_auto_schema(
+    method='get',
+    operation_summary="사용자 활동 통계 조회",
+    operation_description="인증된 사용자의 최근 활동 통계 (기본 30일)",
+    manual_parameters=[
+        openapi.Parameter(
+            'days',
+            openapi.IN_QUERY,
+            description='통계 기간 (일 단위, 기본값: 30)',
+            type=openapi.TYPE_INTEGER,
+            default=30
+        )
+    ],
+    responses={
+        200: openapi.Response(
+            description="활동 유형별 카운트",
+            schema=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                additional_properties=openapi.Schema(type=openapi.TYPE_INTEGER)
+            )
+        ),
+        401: "인증 실패"
+    }
+)
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def activity_stats_view(request):
+    """
+    사용자 활동 통계 조회
+    GET /api/auth/activity-stats/
+    """
+    days = int(request.query_params.get('days', 30))
+    if days > 365:
+        days = 365
+
+    stats = get_user_activity_stats(request.user, days=days)
+
+    return Response(stats, status=status.HTTP_200_OK)

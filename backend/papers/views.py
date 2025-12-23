@@ -16,6 +16,8 @@ from .serializers import (
 )
 from .utils import recommend_similar_papers
 from .tasks import generate_paper_summary_task
+from users.models import UserActivityHistory
+from users.utils import log_user_activity
 
 logger = logging.getLogger(__name__)
 
@@ -147,6 +149,19 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
             # 완료된 요약이 있으면 즉시 반환
             if summary_obj.generation_status == PaperSummary.GenerationStatus.COMPLETED:
                 logger.info(f"Returning completed summary for paper {paper.id}, level {level}")
+
+                # 사용자 활동 로깅 (인증된 사용자만)
+                if request.user.is_authenticated:
+                    try:
+                        log_user_activity(
+                            user=request.user,
+                            activity_type=UserActivityHistory.ActivityType.PAPER_SUMMARY_VIEWED,
+                            content_object=paper,
+                            metadata={'level': level, 'use_full_text': use_full_text}
+                        )
+                    except Exception as e:
+                        logger.warning(f"Failed to log activity: {str(e)}")
+
                 serializer = PaperSummarySerializer(summary_obj)
                 return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -180,6 +195,18 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
             task = generate_paper_summary_task.delay(paper.id, level, use_full_text)
 
             logger.info(f"Summary generation task created: {task.id}")
+
+            # 사용자 활동 로깅 (요약 요청)
+            if request.user.is_authenticated:
+                try:
+                    log_user_activity(
+                        user=request.user,
+                        activity_type=UserActivityHistory.ActivityType.PAPER_SUMMARY_REQUESTED,
+                        content_object=paper,
+                        metadata={'level': level, 'use_full_text': use_full_text, 'task_id': task.id}
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to log activity: {str(e)}")
 
             return Response({
                 'status': 'pending',

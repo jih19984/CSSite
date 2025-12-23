@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from .models import UserActivityHistory
 
 User = get_user_model()
 
@@ -78,3 +79,82 @@ class TokenSerializer(serializers.Serializer):
     access = serializers.CharField()
     refresh = serializers.CharField()
     user = UserSerializer()
+
+
+class UserActivityHistorySerializer(serializers.ModelSerializer):
+    """사용자 활동 히스토리 시리얼라이저"""
+
+    activity_type_display = serializers.CharField(
+        source='get_activity_type_display',
+        read_only=True
+    )
+    content_type_name = serializers.SerializerMethodField()
+    content_title = serializers.SerializerMethodField()
+    content_info = serializers.SerializerMethodField()
+    description = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserActivityHistory
+        fields = [
+            'id',
+            'activity_type',
+            'activity_type_display',
+            'content_type_name',
+            'object_id',
+            'content_title',
+            'content_info',
+            'description',
+            'metadata',
+            'created_at'
+        ]
+        read_only_fields = ['id', 'created_at']
+
+    def get_content_type_name(self, obj):
+        """관련 객체의 모델명 반환"""
+        if obj.content_type:
+            return obj.content_type.model
+        return None
+
+    def get_content_title(self, obj):
+        """관련 객체의 제목 반환"""
+        if not obj.content_object:
+            return None
+
+        # Paper
+        if hasattr(obj.content_object, 'title'):
+            return obj.content_object.title
+
+        # Video (youtube_id와 title 모두 있는 경우)
+        if hasattr(obj.content_object, 'youtube_id'):
+            return getattr(obj.content_object, 'title', obj.content_object.youtube_id)
+
+        return None
+
+    def get_content_info(self, obj):
+        """관련 객체의 추가 정보 반환"""
+        if not obj.content_object:
+            return None
+
+        content_obj = obj.content_object
+        info = {}
+
+        # Paper
+        if obj.content_type.model == 'paper':
+            info['title'] = getattr(content_obj, 'title', None)
+            info['authors'] = getattr(content_obj, 'authors', None)
+            info['published_at'] = getattr(content_obj, 'published_at', None)
+            info['url'] = getattr(content_obj, 'url', None)
+
+        # Video
+        elif obj.content_type.model == 'video':
+            info['title'] = getattr(content_obj, 'title', None)
+            info['youtube_id'] = getattr(content_obj, 'youtube_id', None)
+            info['channel'] = getattr(content_obj, 'channel', None)
+            info['thumbnail_url'] = getattr(content_obj, 'thumbnail_url', None)
+
+        # Document (만약 있다면)
+        elif obj.content_type.model == 'document':
+            info['title'] = getattr(content_obj, 'title', None)
+            info['file_name'] = getattr(content_obj, 'file_name', None)
+
+        return info if info else None
