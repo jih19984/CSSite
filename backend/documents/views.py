@@ -99,18 +99,6 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 document.save()
                 # 실패하더라도 문서는 생성되었으므로 201 반환 (상태 필드로 확인 가능)
 
-        # 사용자 활동 로깅 (문서 업로드)
-        if request.user.is_authenticated:
-            try:
-                log_user_activity(
-                    user=request.user,
-                    activity_type=UserActivityHistory.ActivityType.DOCUMENT_CREATED,
-                    content_object=document,
-                    metadata={'file_name': document.file_name, 'file_size': document.file_size}
-                )
-            except Exception as e:
-                logger.warning(f"Failed to log document creation activity: {str(e)}")
-
         return Response(
             DocumentDetailSerializer(document).data,
             status=status.HTTP_201_CREATED
@@ -251,18 +239,6 @@ class DocumentViewSet(viewsets.ModelViewSet):
                     content=summary_text
                 )
 
-                # 사용자 활동 로깅 (요약 생성)
-                if request.user.is_authenticated:
-                    try:
-                        log_user_activity(
-                            user=request.user,
-                            activity_type=UserActivityHistory.ActivityType.DOCUMENT_SUMMARY_REQUESTED,
-                            content_object=document,
-                            metadata={'level': level}
-                        )
-                    except Exception as e:
-                        logger.warning(f"Failed to log document summary activity: {str(e)}")
-
                 return Response(
                     DocumentSummarySerializer(summary).data,
                     status=status.HTTP_201_CREATED
@@ -329,6 +305,36 @@ class DocumentViewSet(viewsets.ModelViewSet):
         recommended_papers = Paper.objects.annotate(
             distance=CosineDistance('embedding', summary.embedding)
         ).order_by('distance')[:5]  # 상위 5개 추천
+
+        # 사용자 활동 로깅 (추천 세션 저장) -> 중복 방지 (5초 내 동일 세션 무시)
+        from django.utils import timezone
+        import datetime
+
+        if request.user.is_authenticated:
+            try:
+                # 최근 5초 내 동일한 추천 세션이 있는지 확인
+                recent_duplicate = UserActivityHistory.objects.filter(
+                    user=request.user,
+                    activity_type=UserActivityHistory.ActivityType.RECOMMENDATION_SESSION,
+                    created_at__gte=timezone.now() - datetime.timedelta(seconds=5),
+                    object_id=document.id
+                ).exists()
+
+                if not recent_duplicate:
+                    log_user_activity(
+                        user=request.user,
+                        activity_type=UserActivityHistory.ActivityType.RECOMMENDATION_SESSION,
+                        content_object=document,
+                        metadata={
+                            'level': level,
+                            'document_id': document.id,
+                            'document_title': document.title,
+                            'document_summary_id': summary.id,
+                            'recommended_paper_ids': [p.id for p in recommended_papers]
+                        }
+                    )
+            except Exception as e:
+                logger.warning(f"Failed to log recommendation session: {str(e)}")
 
         return Response(
             PaperListSerializer(recommended_papers, many=True).data,

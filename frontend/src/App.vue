@@ -30,7 +30,7 @@ const showSidebar = computed(() => {
 
 .main-content {
   flex: 1;
-  margin-left: 260px; /* Sidebar width */
+  margin-left: 12px; /* Mini Sidebar width */
   padding: 2rem;
   background-color: #ffffff;
   transition: margin-left 0.3s;

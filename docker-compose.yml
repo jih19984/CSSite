@@ -14,24 +14,9 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
       interval: 10s
       timeout: 5s
-      retries: 5
-    networks:
-      - cssite_network
-
-  redis:
-    image: redis:7-alpine
-    container_name: cssite_redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 3s
       retries: 5
     networks:
       - cssite_network
@@ -90,49 +75,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      redis:
-        condition: service_healthy
+
     networks:
       - cssite_network
     stdin_open: true
     tty: true
-
-  celery_worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: cssite_celery_worker
-    command: celery -A config worker -l info
-    volumes:
-      - ./backend:/app
-      - /app/__pycache__
-      - /app/.pytest_cache
-    environment:
-      # Django Settings
-      - DEBUG=True
-      - SECRET_KEY=${SECRET_KEY:-django-insecure-development-key-change-in-production}
-
-      # Database
-      - DB_NAME=cssite
-      - DB_USER=postgres
-      - DB_PASSWORD=postgres
-      - DB_HOST=db
-      - DB_PORT=5432
-
-      # GMS Key
-      - GMS_KEY=${GMS_KEY}
-
-      # Celery & Redis
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - CELERY_RESULT_BACKEND=redis://redis:6379/0
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - cssite_network
-    restart: unless-stopped
 
 networks:
   cssite_network:
@@ -140,4 +87,3 @@ networks:
 
 volumes:
   postgres_data:
-  redis_data:

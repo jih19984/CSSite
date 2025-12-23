@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate, get_user_model
+from django.shortcuts import get_object_or_404
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 from django.conf import settings
@@ -211,11 +212,12 @@ def google_auth_view(request):
     token = serializer.validated_data['token']
 
     try:
-        # Google 토큰 검증
+        # Google 토큰 검증 (5초의 시간 오차 허용)
         idinfo = id_token.verify_oauth2_token(
             token,
             google_requests.Request(),
-            settings.GOOGLE_CLIENT_ID
+            settings.GOOGLE_CLIENT_ID,
+            clock_skew_in_seconds=5
         )
 
         # 사용자 정보 추출
@@ -255,11 +257,13 @@ def google_auth_view(request):
 
     except ValueError as e:
         # 유효하지 않은 토큰
+        print(f"DEBUG: Google Auth ValueError: {str(e)}")
         return Response(
             {'detail': f'유효하지 않은 Google 토큰: {str(e)}'},
             status=status.HTTP_400_BAD_REQUEST
         )
     except Exception as e:
+        print(f"DEBUG: Google Auth Exception: {str(e)}")
         return Response(
             {'detail': f'인증 실패: {str(e)}'},
             status=status.HTTP_400_BAD_REQUEST
@@ -342,3 +346,74 @@ def activity_stats_view(request):
     stats = get_user_activity_stats(request.user, days=days)
 
     return Response(stats, status=status.HTTP_200_OK)
+
+
+@swagger_auto_schema(
+    method='get',
+    operation_summary="사용자 활동 상세 조회",
+    operation_description="특정 활동의 상세 정보를 조회합니다.",
+    responses={
+        200: UserActivityHistorySerializer,
+        404: "활동을 찾을 수 없음"
+    }
+)
+@swagger_auto_schema(
+    method='delete',
+    operation_summary="사용자 활동 삭제",
+    operation_description="특정 활동 히스토리를 삭제합니다.",
+    responses={
+        204: "삭제 성공",
+        404: "활동을 찾을 수 없음"
+    }
+)
+@api_view(['GET', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def activity_history_detail(request, pk):
+    """
+    사용자 활동 상세 조회 및 삭제
+    GET /api/auth/activity-history/{pk}/
+    DELETE /api/auth/activity-history/{pk}/
+    """
+    activity = get_object_or_404(UserActivityHistory, pk=pk, user=request.user)
+
+    if request.method == 'DELETE':
+        activity.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    serializer = UserActivityHistorySerializer(activity)
+    
+    # 추가 데이터 로드 (추천 세션인 경우)
+    data = serializer.data
+    
+    if activity.activity_type == UserActivityHistory.ActivityType.RECOMMENDATION_SESSION:
+        # 1. 추천 논문 목록 로드
+        if 'recommended_paper_ids' in activity.metadata:
+            from papers.models import Paper
+            from papers.serializers import PaperListSerializer
+            
+            paper_ids = activity.metadata['recommended_paper_ids']
+            papers = Paper.objects.filter(id__in=paper_ids)
+            # 순서 보장을 위해 list comprehension 사용
+            paper_map = {p.id: p for p in papers}
+            ordered_papers = [paper_map[pid] for pid in paper_ids if pid in paper_map]
+            
+            data['recommendations'] = PaperListSerializer(ordered_papers, many=True).data
+
+        # 2. 요약 내용 로드
+        if 'transcript_summary_id' in activity.metadata:
+            from videos.models import TranscriptSummary
+            try:
+                summary = TranscriptSummary.objects.get(id=activity.metadata['transcript_summary_id'])
+                data['summary_content'] = summary.content
+            except TranscriptSummary.DoesNotExist:
+                data['summary_content'] = None
+        
+        elif 'document_summary_id' in activity.metadata:
+            from documents.models import DocumentSummary
+            try:
+                summary = DocumentSummary.objects.get(id=activity.metadata['document_summary_id'])
+                data['summary_content'] = summary.content
+            except DocumentSummary.DoesNotExist:
+                data['summary_content'] = None
+
+    return Response(data, status=status.HTTP_200_OK)

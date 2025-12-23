@@ -45,3 +45,19 @@ export const googleAuth = async (token) => {
 export const isAuthenticated = () => {
   return !!localStorage.getItem('access_token')
 }
+
+export const getActivityHistory = async (limit = 20) => {
+  const { data } = await api.get('/auth/activity-history/', {
+    params: { limit }
+  })
+  return data
+}
+
+export const getActivityDetail = async (id) => {
+  const { data } = await api.get(`/auth/activity-history/${id}/`)
+  return data
+}
+
+export const deleteActivity = async (id) => {
+  await api.delete(`/auth/activity-history/${id}/`)
+}

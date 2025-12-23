@@ -158,3 +158,16 @@ class UserActivityHistorySerializer(serializers.ModelSerializer):
             info['file_name'] = getattr(content_obj, 'file_name', None)
 
         return info if info else None
+
+    def get_description(self, obj):
+        """활동에 대한 설명 반환"""
+        activity_name = obj.get_activity_type_display()
+        
+        if not obj.content_object:
+            return f"{activity_name}"
+            
+        title = self.get_content_title(obj)
+        if title:
+            return f"{activity_name}: {title}"
+            
+        return activity_name
