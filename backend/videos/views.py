@@ -20,7 +20,6 @@ from .utils import extract_youtube_id
 from .utils import TranscriptExtractor
 from .utils.embedding import generate_embedding
 from .utils.transcript_summary import generate_summary
-from .tasks import extract_transcript_task, generate_transcript_summary_task
 
 # papers 앱의 모델과 시리얼라이저 임포트
 from papers.models import Paper
