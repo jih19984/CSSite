@@ -21,6 +21,8 @@ from videos.utils.embedding import generate_embedding
 # papers 앱의 모델과 시리얼라이저 임포트
 from papers.models import Paper
 from papers.serializers import PaperListSerializer
+from users.models import UserActivityHistory
+from users.utils import log_user_activity
 
 
 logger = logging.getLogger(__name__)
@@ -96,6 +98,18 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 document.task_id = 'sync_execution_failed'
                 document.save()
                 # 실패하더라도 문서는 생성되었으므로 201 반환 (상태 필드로 확인 가능)
+
+        # 사용자 활동 로깅 (문서 업로드)
+        if request.user.is_authenticated:
+            try:
+                log_user_activity(
+                    user=request.user,
+                    activity_type=UserActivityHistory.ActivityType.DOCUMENT_CREATED,
+                    content_object=document,
+                    metadata={'file_name': document.file_name, 'file_size': document.file_size}
+                )
+            except Exception as e:
+                logger.warning(f"Failed to log document creation activity: {str(e)}")
 
         return Response(
             DocumentDetailSerializer(document).data,
@@ -236,6 +250,18 @@ class DocumentViewSet(viewsets.ModelViewSet):
                     level=level,
                     content=summary_text
                 )
+
+                # 사용자 활동 로깅 (요약 생성)
+                if request.user.is_authenticated:
+                    try:
+                        log_user_activity(
+                            user=request.user,
+                            activity_type=UserActivityHistory.ActivityType.DOCUMENT_SUMMARY_REQUESTED,
+                            content_object=document,
+                            metadata={'level': level}
+                        )
+                    except Exception as e:
+                        logger.warning(f"Failed to log document summary activity: {str(e)}")
 
                 return Response(
                     DocumentSummarySerializer(summary).data,

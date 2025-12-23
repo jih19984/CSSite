@@ -25,6 +25,8 @@ from .tasks import extract_transcript_task, generate_transcript_summary_task
 # papers 앱의 모델과 시리얼라이저 임포트
 from papers.models import Paper
 from papers.serializers import PaperListSerializer
+from users.models import UserActivityHistory
+from users.utils import log_user_activity
 
 
 logger = logging.getLogger(__name__)
@@ -117,6 +119,18 @@ class VideoViewSet(viewsets.ModelViewSet):
                     },
                     status=status.HTTP_201_CREATED
                 )
+
+        # 사용자 활동 로깅 (비디오 등록)
+        if request.user.is_authenticated:
+            try:
+                log_user_activity(
+                    user=request.user,
+                    activity_type=UserActivityHistory.ActivityType.VIDEO_CREATED,
+                    content_object=video,
+                    metadata={'youtube_id': youtube_id, 'language': language}
+                )
+            except Exception as e:
+                logger.warning(f"Failed to log video creation activity: {str(e)}")
 
         return Response(
             VideoDetailSerializer(video).data,
@@ -305,6 +319,18 @@ class VideoViewSet(viewsets.ModelViewSet):
                     'task_id': 'sync_execution'
                 }
             )
+
+            # 사용자 활동 로깅 (요약 조회/생성)
+            if request.user.is_authenticated:
+                try:
+                    log_user_activity(
+                        user=request.user,
+                        activity_type=UserActivityHistory.ActivityType.VIDEO_SUMMARY_REQUESTED,
+                        content_object=video,
+                        metadata={'level': level, 'transcript_id': transcript.id}
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to log video summary activity: {str(e)}")
 
             return Response(
                 TranscriptSummarySerializer(summary).data,
