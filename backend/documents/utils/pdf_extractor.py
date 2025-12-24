@@ -14,6 +14,26 @@ logger = logging.getLogger(__name__)
 class PDFExtractor:
     """PDF 텍스트 추출기"""
 
+    @staticmethod
+    def clean_text(text: str) -> str:
+        """
+        텍스트에서 문제가 되는 문자 제거
+
+        Args:
+            text: 원본 텍스트
+
+        Returns:
+            정제된 텍스트
+        """
+        # NUL 문자 제거 (PostgreSQL에서 저장 불가)
+        text = text.replace('\x00', '')
+
+        # 기타 제어 문자 제거 (선택적)
+        # 줄바꿈(\n), 탭(\t), 캐리지 리턴(\r)은 유지
+        text = ''.join(char for char in text if char.isprintable() or char in '\n\t\r ')
+
+        return text
+
     def extract(self, file_path: str) -> Dict[str, Any]:
         """
         PDF 파일에서 텍스트 추출
@@ -44,6 +64,8 @@ class PDFExtractor:
                 try:
                     page_text = page.extract_text()
                     if page_text:
+                        # NUL 문자 및 제어 문자 정제
+                        page_text = self.clean_text(page_text)
                         text_parts.append(page_text)
                     logger.debug(f"Extracted page {page_num}/{page_count}")
                 except Exception as e:
