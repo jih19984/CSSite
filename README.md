@@ -29,3 +29,19 @@
 3. **API 안정성 강화**
     - **데이터 보장**: `users/views.py`에서 `summary_content`와 `recommendations` 필드가 항상 반환되도록 수정하여 프론트엔드 에러를 방지했습니다.
     - **디버깅**: 메타데이터 조회 실패 시 원인을 파악할 수 있도록 로그를 추가했습니다.
+
+### 🐞 문제 해결 및 트러블슈팅 (Troubleshooting)
+
+#### 1. Google 로그인 간헐적 401 오류 해결 (2025-12-24)
+- **증상**: 구글 로그인 시도 시 `POST /api/auth/google/` 요청이 백엔드에 도달하기 전에 401 Unauthorized 에러로 차단됨.
+- **원인**:
+    - Axios 인터셉터가 로그인 요청에도 **기존에 로컬 스토리지에 저장되어 있던(하지만 만료된) Access Token**을 Authorization 헤더에 자동으로 첨부함.
+    - 백엔드(SimpleJWT)는 `AllowAny` 엔드포인트라도 헤더에 토큰이 있으면 유효성을 검증하며, 만료된 경우 401 에러를 반환함.
+    - `api.defaults.headers.common`에 이전 토큰이 남아있어 자동으로 삽입되는 경우도 발생.
+- **해결 방법 (`frontend/src/services/api.js`)**:
+    - `auth/` 관련 공개 엔드포인트(로그인, 회원가입, 소셜로그인) 요청 시 인터셉터에서 **강제로 Authorization 헤더를 삭제**하도록 수정.
+    ```javascript
+    if (isPublic) {
+        delete config.headers.Authorization; // 명시적 제거
+    }
+    ```

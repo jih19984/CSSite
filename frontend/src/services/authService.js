@@ -61,3 +61,8 @@ export const getActivityDetail = async (id) => {
 export const deleteActivity = async (id) => {
   await api.delete(`/auth/activity-history/${id}/`)
 }
+
+export const getMyReviews = async () => {
+  const { data } = await api.get('/auth/my-reviews/')
+  return data
+}
