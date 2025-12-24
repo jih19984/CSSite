@@ -117,7 +117,7 @@ class SummaryGenerator:
     def __init__(self):
         """GMS OpenAI 클라이언트 초기화"""
         self.client = get_gms_openai_client()
-        self.model = "gpt-4o-mini"  # 비용 효율적인 모델
+        self.model = "gpt-5-mini"  # GPT-5 Mini 모델
 
     def generate(self, title: str, summary: str, level: str, full_text: str = None) -> str:
         """
@@ -130,8 +130,8 @@ class SummaryGenerator:
         content = full_text if full_text else summary
 
         # full_text가 너무 길면 잘라내기 (토큰 제한 고려)
-        # GPT-4o-mini는 128k 컨텍스트를 지원하므로 입력 길이를 대폭 늘림
-        max_chars = 100000  # 약 25000~30000 토큰
+        # GPT-5-mini는 400k 컨텍스트를 지원하므로 입력 길이를 대폭 늘림
+        max_chars = 1000000  # 약 250000~300000 토큰 (출력 토큰 고려하여 여유있게 설정)
         if len(content) > max_chars:
             logger.warning(f"Content too long ({len(content)} chars), truncating to {max_chars}")
             content = content[:max_chars] + "\n\n[나머지 내용 생략...]"
@@ -156,8 +156,8 @@ class SummaryGenerator:
                 messages=messages,
                 model=self.model,
                 temperature=0.7,
-                max_tokens=10000,  # 출력 길이 제한 대폭 상향 (기존 2000 -> 10000)
-                timeout=120  # 긴 생성을 위해 타임아웃 연장
+                max_tokens=50000,  # GPT-5-mini의 큰 컨텍스트 활용하여 더 상세한 출력 (10000 -> 50000)
+                timeout=180  # 긴 생성을 위해 타임아웃 연장
             )
 
             logger.info(f"Successfully generated {level} summary ({len(generated_summary)} chars)")
