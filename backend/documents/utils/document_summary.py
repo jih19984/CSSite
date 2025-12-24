@@ -110,7 +110,7 @@ class DocumentSummaryGenerator:
             generated_summary = self.client.chat_completion(
                 messages=messages,
                 model=self.model,
-                temperature=0.7,
+                temperature=1.0,  # gpt-5-mini는 temperature=1만 지원
                 max_tokens=30000,  # GPT-5-mini의 큰 컨텍스트 활용
                 timeout=120
             )

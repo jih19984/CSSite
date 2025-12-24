@@ -59,9 +59,14 @@ class GMSOpenAIClient:
         payload = {
             "model": model,
             "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens
+            "max_completion_tokens": max_tokens  # gpt-5 모델은 max_completion_tokens 사용
         }
+
+        # gpt-5 모델은 temperature=1만 지원하므로 1이 아닌 경우에만 포함
+        # (기본값이 1이므로 생략 가능)
+        if temperature != 1.0:
+            logger.warning(f"gpt-5 모델은 temperature=1만 지원합니다. 요청값 {temperature}은 무시됩니다.")
+        # temperature 파라미터를 아예 보내지 않음 (기본값 1 사용)
 
         try:
             logger.info(f"Calling GMS OpenAI Chat API (model={model})")
@@ -82,8 +87,11 @@ class GMSOpenAIClient:
             return content
 
         except requests.exceptions.RequestException as e:
-            logger.error(f"GMS OpenAI API request failed: {str(e)}")
-            raise Exception(f"OpenAI API 호출 중 오류가 발생했습니다: {str(e)}")
+            error_detail = ""
+            if hasattr(e, 'response') and e.response is not None:
+                error_detail = f" Response: {e.response.text}"
+            logger.error(f"GMS OpenAI API request failed: {str(e)}{error_detail}")
+            raise Exception(f"OpenAI API 호출 중 오류가 발생했습니다: {str(e)}{error_detail}")
         except (KeyError, IndexError) as e:
             logger.error(f"Failed to parse API response: {str(e)}")
             raise Exception(f"API 응답 파싱 중 오류가 발생했습니다: {str(e)}")

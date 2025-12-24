@@ -18,6 +18,11 @@ class SummaryGenerator:
 당신은 친절하고 자세한 논문 해설가입니다.
 아래 논문을 **전공자가 아닌 일반인도 깊이 있게 이해할 수 있도록** 아주 상세하게 설명해주세요.
 
+논문 제목: {title}
+
+논문 내용:
+{summary}
+
 목표: 독자가 이 논문을 읽지 않고도 논문의 전체 맥락, 문제 의식, 해결 방법, 그리고 그 의미를 완벽하게 파악할 수 있어야 합니다. 절대 짧게 줄이지 마세요.
 
 **작성 가이드라인:**
@@ -45,6 +50,11 @@ class SummaryGenerator:
         'intermediate': """
 당신은 꼼꼼한 전공 서적 저자입니다.
 아래 논문을 **학부 3-4학년 수준의 전공자가 심도 있게 학습할 수 있도록** 상세하게 요약하고 분석해주세요.
+
+논문 제목: {title}
+
+논문 내용:
+{summary}
 
 목표: 이 요약본만으로도 논문의 핵심 로직과 실험 결과를 충분히 학습할 수 있어야 합니다. 분량을 아끼지 말고 교과서처럼 자세히 서술하세요.
 
@@ -75,6 +85,11 @@ class SummaryGenerator:
         'advanced': """
 당신은 해당 분야의 수석 연구원(Principal Researcher)입니다.
 아래 논문을 **동료 연구자가 완벽하게 재구성(Re-implementation)하거나 후속 연구를 진행할 수 있을 정도로** 완벽하게 분해하고 재구성하세요.
+
+논문 제목: {title}
+
+논문 내용:
+{summary}
 
 목표: 논문의 모든 디테일(수식, 파라미터, 아키텍처, 실험적 통찰 등)을 빠짐없이 기록하여, 이 글만 보고도 논문의 내용을 90% 이상 복원할 수 있어야 합니다.
 
@@ -155,7 +170,7 @@ class SummaryGenerator:
             generated_summary = self.client.chat_completion(
                 messages=messages,
                 model=self.model,
-                temperature=0.7,
+                temperature=1.0,  # gpt-5-mini는 temperature=1만 지원
                 max_tokens=50000,  # GPT-5-mini의 큰 컨텍스트 활용하여 더 상세한 출력 (10000 -> 50000)
                 timeout=180  # 긴 생성을 위해 타임아웃 연장
             )
