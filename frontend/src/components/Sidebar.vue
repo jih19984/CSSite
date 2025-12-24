@@ -150,26 +150,19 @@ onUnmounted(() => {
 
 <style scoped>
 .sidebar {
-  width: 12px; /* Almost invisible */
+  width: 260px;
   height: 100vh;
-  background-color: #f8f9fa; /* Or transparent? Let's keep a subtle strip */
+  background-color: #f8f9fa;
   border-right: 1px solid #e9ecef;
   display: flex;
   flex-direction: column;
-  padding: 1.5rem 0.5rem;
+  padding: 1.5rem;
   position: fixed;
   left: 0;
   top: 0;
   z-index: 100;
   overflow: hidden;
-  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s, background-color 0.3s;
-}
-
-.sidebar:hover {
-  width: 260px;
-  background-color: #f8f9fa;
-  box-shadow: 4px 0 24px rgba(0,0,0,0.1);
-  padding: 1.5rem;
+  box-shadow: 4px 0 24px rgba(0,0,0,0.05); /* Subtle shadow always on */
 }
 
 /* Brand Logo */
@@ -184,11 +177,6 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: clip;
   height: 30px;
-  opacity: 0; /* Hidden when collapsed */
-  transition: opacity 0.2s;
-}
-
-.sidebar:hover .brand-logo {
   opacity: 1;
 }
 
@@ -199,11 +187,6 @@ onUnmounted(() => {
   margin-bottom: 2rem;
   padding-bottom: 1.5rem;
   border-bottom: 1px solid #e9ecef;
-  opacity: 0; /* Hidden when collapsed */
-  transition: opacity 0.2s;
-}
-
-.sidebar:hover .nav-menu {
   opacity: 1;
 }
 
@@ -231,59 +214,6 @@ onUnmounted(() => {
   height: 24px;
 }
 
-/* Hide text when not hovered */
-/* Hide text when not hovered */
-.nav-item span, 
-.section-title, 
-.history-list,
-.history-item .delete-btn {
-  opacity: 0;
-  transition: opacity 0.2s ease;
-  pointer-events: none;
-}
-
-.sidebar:hover .nav-item span, 
-.sidebar:hover .section-title, 
-.sidebar:hover .history-list {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-/* Actually if width is 12px, icons (24px) will be cut off or look bad. Better to hide icons too?
-   The user said "almost invisible". So lets hide EVERYTHING inside sidebar when collapsed.
-*/
-
-.sidebar > * {
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.sidebar:hover > * {
-  opacity: 1;
-}
-
-/* Exception for the sidebar itself background/border */
-
-
-/* Specific adjustments for collapsed state centering */
-.sidebar:not(:hover) .nav-item {
-  justify-content: center;
-}
-.sidebar:not(:hover) .history-item {
-  justify-content: center;
-  padding: 0.8rem 0;
-}
-.sidebar:not(:hover) .history-item-content {
-  justify-content: center;
-  width: 100%;
-  flex: none;
-}
-.sidebar:not(:hover) .brand-logo {
-  text-align: center;
-  padding-left: 0;
-  font-size: 1rem;
-}
-
 .nav-item:hover {
   background-color: #e9ecef;
   color: #2c3e50;
@@ -293,6 +223,13 @@ onUnmounted(() => {
   background-color: #e6f4ea;
   color: #1e7e34;
   font-weight: 600;
+}
+
+/* Always Visible Elements */
+.nav-item span, 
+.section-title, 
+.history-list {
+  opacity: 1;
 }
 
 .section-title {
@@ -305,6 +242,7 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
+/* History List */
 .history-list {
   display: flex;
   flex-direction: column;
@@ -357,8 +295,9 @@ onUnmounted(() => {
   flex: 1;
 }
 
+/* Delete Button */
 .delete-btn {
-  opacity: 0; /* Hidden by default */
+  opacity: 0;
   background: none;
   border: none;
   color: #adb5bd;
@@ -367,15 +306,21 @@ onUnmounted(() => {
   padding: 0 0.25rem;
   cursor: pointer;
   transition: all 0.2s;
+  pointer-events: none;
 }
 
-.sidebar:hover .history-item:hover .delete-btn {
-  opacity: 1; /* Show only when sidebar AND item are hovered */
+.history-item:hover .delete-btn {
+  opacity: 1;
   pointer-events: auto;
 }
 
 .delete-btn:hover {
   color: #fa5252;
   transform: scale(1.1);
+}
+
+/* Global Sidebar Content Visibility */
+.sidebar > * {
+  opacity: 1;
 }
 </style>

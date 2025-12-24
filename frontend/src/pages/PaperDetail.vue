@@ -92,12 +92,39 @@
       <!-- Comment List -->
       <div class="comments-list" v-if="reviews.length > 0">
         <div v-for="review in reviews" :key="review.id" class="comment-card">
-          <div class="comment-header">
-            <span class="user-name">{{ review.user.name }}</span>
-            <span class="comment-date">{{ formatDate(review.created_at) }}</span>
-            <div class="rating-badge">★ {{ review.rating }}</div>
+          <!-- Edit Mode -->
+          <div v-if="editingReviewId === review.id" class="edit-form">
+            <div class="edit-header">
+              <span class="user-name">{{ review.user.name }} (수정 중)</span>
+              <div class="rating-input-small">
+                <span>평점: </span>
+                <select v-model="editRating">
+                  <option v-for="r in 5" :key="r" :value="r">{{ r }}점</option>
+                </select>
+              </div>
+            </div>
+            <textarea v-model="editContent" rows="3" class="edit-textarea"></textarea>
+            <div class="edit-actions">
+              <button @click="updateReview(review.id)" :disabled="isUpdatingReview" class="save-btn">저장</button>
+              <button @click="cancelEditReview" class="cancel-btn">취소</button>
+            </div>
           </div>
-          <p class="comment-text">{{ review.content }}</p>
+
+          <!-- Display Mode -->
+          <div v-else>
+            <div class="comment-header">
+              <span class="user-name">{{ review.user.name }}</span>
+              <span class="comment-date">{{ formatDate(review.created_at) }}</span>
+              <div class="rating-badge">★ {{ review.rating }}</div>
+              
+              <!-- Owner Actions -->
+              <div v-if="currentUser && currentUser.id === review.user.id" class="owner-actions">
+                <button @click="startEditReview(review)" class="action-btn edit" title="수정">✎</button>
+                <button @click="deleteReview(review.id)" class="action-btn delete" title="삭제">🗑️</button>
+              </div>
+            </div>
+            <p class="comment-text">{{ review.content }}</p>
+          </div>
         </div>
       </div>
       <p v-else class="no-comments">아직 작성된 코멘트가 없습니다.</p>
@@ -131,6 +158,7 @@
 import { ref, onMounted, watch, computed } from "vue";
 import { useRoute } from "vue-router";
 import * as paperService from "@/services/paperService";
+import * as authService from "@/services/authService";
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { marked } from 'marked';
@@ -147,6 +175,11 @@ const newComment = ref("");
 const newRating = ref(5);
 const isSubmittingReview = ref(false);
 const currentLevel = ref("basic");
+const currentUser = ref(null);
+const editingReviewId = ref(null);
+const editContent = ref("");
+const editRating = ref(5);
+const isUpdatingReview = ref(false);
 
 const levels = [
   { value: "basic", label: "Basic" },
@@ -255,6 +288,58 @@ const submitReview = async () => {
   }
 };
 
+const startEditReview = (review) => {
+  editingReviewId.value = review.id;
+  editContent.value = review.content;
+  editRating.value = review.rating;
+};
+
+const cancelEditReview = () => {
+  editingReviewId.value = null;
+  editContent.value = "";
+  editRating.value = 5;
+};
+
+const updateReview = async (reviewId) => {
+  if (!editContent.value.trim()) return;
+  isUpdatingReview.value = true;
+  try {
+    const reviewData = {
+      content: editContent.value,
+      rating: editRating.value
+    };
+    await paperService.updateReview(paper.value.id, reviewId, reviewData);
+    await loadReviews(paper.value.id);
+    cancelEditReview();
+  } catch (e) {
+    console.error("Failed to update review", e);
+    alert("리뷰 수정에 실패했습니다.");
+  } finally {
+    isUpdatingReview.value = false;
+  }
+};
+
+const deleteReview = async (reviewId) => {
+  if (!confirm("정말로 이 리뷰를 삭제하시겠습니까?")) return;
+  try {
+    await paperService.deleteReview(paper.value.id, reviewId);
+    await loadReviews(paper.value.id);
+  } catch (e) {
+    console.error("Failed to delete review", e);
+    alert("리뷰 삭제에 실패했습니다.");
+  }
+};
+
+const fetchCurrentUser = async () => {
+  if (authService.isAuthenticated()) {
+    try {
+      currentUser.value = await authService.getMe();
+    } catch (e) {
+      console.error("Failed to fetch user info", e);
+    }
+  }
+};
+
 const loadPaper = async (id) => {
   try {
     paper.value = null;
@@ -302,6 +387,7 @@ const renderLatex = (text) => {
 
 onMounted(() => {
   loadPaper(route.params.id);
+  fetchCurrentUser();
 });
 
 watch(
@@ -731,4 +817,95 @@ watch(
   background: #a5d8ff;
   cursor: not-allowed;
 }
+
+/* Edit Mode Styles */
+.owner-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.action-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1.1rem;
+  padding: 0.2rem;
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+
+.action-btn:hover {
+  opacity: 1;
+}
+
+.action-btn.edit:hover {
+  color: #228be6;
+}
+
+.action-btn.delete:hover {
+  color: #fa5252;
+}
+
+.edit-form {
+  background: white;
+  padding: 1rem;
+  border-radius: 8px;
+  border: 1px solid #42b883;
+}
+
+.edit-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.rating-input-small select {
+  padding: 0.2rem;
+  border-radius: 4px;
+  border: 1px solid #ced4da;
+}
+
+.edit-textarea {
+  width: 100%;
+  padding: 0.8rem;
+  border: 1px solid #e9ecef;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.edit-textarea:focus {
+  outline: none;
+  border-color: #42b883;
+}
+
+.edit-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.save-btn {
+  background: #42b883;
+  color: white;
+  border: none;
+  padding: 0.4rem 1rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.cancel-btn {
+  background: #e9ecef;
+  color: #495057;
+  border: none;
+  padding: 0.4rem 1rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
 </style>
