@@ -414,17 +414,43 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
             })
 
         except ValueError as e:
-            # 임베딩이 없는 경우
-            logger.warning(f"Recommendation failed for paper {paper.id}: {str(e)}")
-            return Response(
-                {
-                    'error': '논문 임베딩을 찾을 수 없습니다',
-                    'detail': '이 논문에는 아직 임베딩이 생성되지 않았습니다. 임베딩 생성 후 다시 시도해주세요.',
-                    'paper_id': paper.id,
-                    'paper_title': paper.title
-                },
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            # 임베딩이 없는 경우 -> 즉시 생성 시도
+            logger.warning(f"Embedding missing for paper {paper.id}, generating now...")
+            try:
+                from config.gms_openai_client import get_gms_openai_client
+                client = get_gms_openai_client()
+                
+                # 임베딩 생성 (Title + Summary 조합)
+                text_to_embed = f"{paper.title}\n{paper.summary}"
+                embedding = client.create_embedding(text_to_embed)
+                
+                # DB 저장
+                paper.embedding = embedding
+                paper.save(update_fields=['embedding'])
+                
+                # 다시 추천 시도
+                recommended_papers = recommend_similar_papers(
+                    paper=paper,
+                    limit=limit,
+                    category_filter=category_filter,
+                    topic_filter=topic_filter
+                )
+                
+                serializer = RecommendedPaperSerializer(recommended_papers, many=True)
+                return Response({
+                    'count': len(recommended_papers),
+                    'results': serializer.data
+                })
+                
+            except Exception as inner_e:
+                logger.error(f"Failed to auto-generate embedding: {str(inner_e)}")
+                return Response(
+                    {
+                        'error': str(e),
+                        'detail': '이 논문에는 아직 임베딩이 생성되지 않았으며, 자동 생성 중 오류가 발생했습니다.'
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
         except Exception as e:
             logger.error(f"Unexpected error in recommendations: {str(e)}")

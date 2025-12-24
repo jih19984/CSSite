@@ -65,6 +65,26 @@
 
 
 
+    <!-- Recommendations Section -->
+    <div class="section recommendations">
+      <h2>관련 논문 (Related Papers)</h2>
+      <div v-if="isLoadingRelated" class="loading-text">
+        <p>관련 논문을 불러오는 중...</p>
+      </div>
+      <div v-else-if="recommendations.length > 0" class="rec-grid">
+        <div
+          v-for="rec in recommendations"
+          :key="rec.id"
+          class="rec-card"
+          @click="$router.push(`/paper/${rec.id}`)"
+        >
+          <h4>{{ rec.title }}</h4>
+          <p>{{ rec.authors }}</p>
+        </div>
+      </div>
+      <p v-else class="no-data">관련된 논문이 없습니다.</p>
+    </div>
+
     <!-- Comments Section -->
     <div class="section comments-section">
       <h2>Comments</h2>
@@ -117,12 +137,16 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
 const route = useRoute();
+const recommendations = ref([]);
+const isLoadingRelated = ref(false);
+
 const paper = ref(null);
 const isBookmarked = ref(false);
 const reviews = ref([]);
 const newComment = ref("");
 const newRating = ref(5);
 const isSubmittingReview = ref(false);
+const currentLevel = ref("basic");
 
 const levels = [
   { value: "basic", label: "Basic" },
@@ -234,13 +258,27 @@ const submitReview = async () => {
 const loadPaper = async (id) => {
   try {
     paper.value = null;
-
+    recommendations.value = [];
     paper.value = await paperService.getPaperDetail(id);
     
     // Load additional data
     await checkBookmarkStatus(id);
     await loadReviews(id);
     
+    // Fetch related papers
+    isLoadingRelated.value = true;
+    try {
+      const recData = await paperService.getRelatedPapers(id);
+      if (recData && recData.results) {
+        recommendations.value = recData.results;
+      } else {
+        recommendations.value = [];
+      }
+    } catch (e) {
+      console.error("Failed to load related papers", e);
+    } finally {
+      isLoadingRelated.value = false;
+    }
   } catch (e) {
     console.error(e);
   }
