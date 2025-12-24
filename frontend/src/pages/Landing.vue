@@ -15,9 +15,7 @@
             이메일로 로그인
           </button>
           
-          <button class="guest-btn" @click="router.push('/home')">
-            게스트로 둘러보기
-          </button>
+
         </div>
       </div>
     </div>
@@ -120,7 +118,7 @@ onMounted(() => {
 .divider::before { margin-right: 10px; }
 .divider::after { margin-left: 10px; }
 
-.email-btn, .guest-btn {
+.email-btn {
   width: 100%;
   padding: 0.8rem;
   border-radius: 8px;
@@ -134,20 +132,12 @@ onMounted(() => {
   background: #2c3e50;
   color: white;
   border: none;
-  margin-bottom: 0.8rem;
+  margin-bottom: 0;
 }
 
 .email-btn:hover {
   background: #1a252f;
 }
 
-.guest-btn {
-  background: white;
-  color: #6c757d;
-  border: 1px solid #dee2e6;
-}
 
-.guest-btn:hover {
-  background: #f8f9fa;
-}
 </style>
