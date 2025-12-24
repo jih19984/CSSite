@@ -35,9 +35,7 @@ export const getBookmarkedPapers = async () => {
 export const getRelatedPapers = async (id) => {
   const { data } = await api.get(`/papers/${id}/recommendations/`, {
     params: {
-      limit: 5,
-      category: true,
-      topics: true
+      limit: 5
     }
   })
   return data
