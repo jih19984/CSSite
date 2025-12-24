@@ -11,9 +11,19 @@ const api = axios.create({
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('access_token')
-    if (token) {
+    // 로그인, 회원가입, 구글 로그인은 토큰 없이 요청해야 함 (기존 토큰이 만료되었을 경우 401 방지)
+    const publicEndpoints = ['/auth/login/', '/auth/register/', '/auth/google/']
+    const isPublic = publicEndpoints.some(endpoint => config.url.includes(endpoint))
+
+    if (isPublic) {
+      // 명시적으로 헤더 제거 (api.defaults.headers.common에 설정된 값이 있을 경우 방지)
+      delete config.headers.Authorization
+    } else if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }
+
+    console.log(`[API Request] URL: ${config.url}, Auth: ${config.headers.Authorization ? 'Present' : 'None'}, isPublic: ${isPublic}`)
+
     return config
   },
   (error) => Promise.reject(error)
@@ -24,7 +34,7 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.url.includes('/auth/token/refresh/')) {
       originalRequest._retry = true
       try {
         const refreshToken = localStorage.getItem('refresh_token')

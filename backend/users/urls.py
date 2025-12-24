@@ -19,4 +19,7 @@ urlpatterns = [
 
     # Google OAuth
     path('google/', views.google_auth_view, name='google_auth'),
+
+    # 나의 리뷰
+    path('my-reviews/', views.my_reviews_view, name='my_reviews'),
 ]
