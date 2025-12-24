@@ -63,7 +63,7 @@ class DocumentSummaryGenerator:
     def __init__(self):
         """GMS OpenAI 클라이언트 초기화"""
         self.client = get_gms_openai_client()
-        self.model = "gpt-4o-mini"  # 비용 효율적인 모델
+        self.model = "gpt-5-mini"  # GPT-5 Mini 모델
 
     def generate(self, title: str, text: str, level: str) -> str:
         """
@@ -85,7 +85,8 @@ class DocumentSummaryGenerator:
             raise ValueError(f"Invalid level: {level}. Must be one of: basic, intermediate, advanced")
 
         # 텍스트가 너무 길면 앞부분만 사용 (GPT 토큰 제한)
-        max_text_length = 12000  # 약 3000 토큰
+        # GPT-5-mini는 400k 컨텍스트 지원
+        max_text_length = 800000  # 약 200000 토큰 (출력 고려)
         if len(text) > max_text_length:
             logger.warning(f"Text too long ({len(text)} chars), truncating to {max_text_length}")
             text = text[:max_text_length] + "\n\n... [문서가 너무 길어 일부만 표시됩니다]"
@@ -110,8 +111,8 @@ class DocumentSummaryGenerator:
                 messages=messages,
                 model=self.model,
                 temperature=0.7,
-                max_tokens=2000,
-                timeout=30
+                max_tokens=30000,  # GPT-5-mini의 큰 컨텍스트 활용
+                timeout=120
             )
 
             logger.info(f"Successfully generated {level} summary ({len(generated_summary)} chars)")
