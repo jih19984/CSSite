@@ -4,7 +4,6 @@
 pgvector의 코사인 거리(<=>)를 활용하여 유사한 논문을 추천합니다.
 """
 import logging
-from django.db.models import F
 from pgvector.django import CosineDistance
 
 logger = logging.getLogger(__name__)
@@ -33,7 +32,7 @@ class PaperRecommender:
         Raises:
             ValueError: 기준 논문에 임베딩이 없는 경우
         """
-        if not paper.embedding:
+        if paper.embedding is None:
             raise ValueError(f"논문 '{paper.title}'에 임베딩이 없습니다. 먼저 임베딩을 생성해주세요.")
 
         # Paper 모델 임포트 (순환 참조 방지)
@@ -81,7 +80,7 @@ class PaperRecommender:
         Returns:
             QuerySet: 동일 카테고리 내 유사 논문 목록
         """
-        if not paper.embedding:
+        if paper.embedding is None:
             raise ValueError(f"논문 '{paper.title}'에 임베딩이 없습니다.")
 
         from papers.models import Paper
@@ -122,7 +121,7 @@ class PaperRecommender:
         Returns:
             QuerySet: 공통 토픽을 가진 유사 논문 목록
         """
-        if not paper.embedding:
+        if paper.embedding is None:
             raise ValueError(f"논문 '{paper.title}'에 임베딩이 없습니다.")
 
         from papers.models import Paper
