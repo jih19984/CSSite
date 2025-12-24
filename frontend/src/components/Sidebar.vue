@@ -371,6 +371,7 @@ onUnmounted(() => {
 
 .sidebar:hover .history-item:hover .delete-btn {
   opacity: 1; /* Show only when sidebar AND item are hovered */
+  pointer-events: auto;
 }
 
 .delete-btn:hover {

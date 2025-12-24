@@ -99,6 +99,8 @@ class RecommendedPaperSerializer(serializers.ModelSerializer):
 
 class PaperReviewSerializer(serializers.ModelSerializer):
     user = serializers.StringRelatedField(read_only=True)
+    # 서버에서 논문의 제목도 포함해서 보내주도록 설정
+    paper = PaperListSerializer(read_only=True)
 
     class Meta:
         model = PaperReview

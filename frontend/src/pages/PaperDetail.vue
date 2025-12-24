@@ -63,22 +63,7 @@
       </div>
     </div>
 
-    <!-- Recommendations Section -->
-    <div class="section recommendations">
-      <h2>추천 논문</h2>
-      <div v-if="recommendations.length > 0" class="rec-grid">
-        <div
-          v-for="rec in recommendations"
-          :key="rec.id"
-          class="rec-card"
-          @click="$router.push(`/paper/${rec.id}`)"
-        >
-          <h4>{{ rec.title }}</h4>
-          <p>{{ rec.authors }}</p>
-        </div>
-      </div>
-      <p v-else>추천 논문을 불러오는 중...</p>
-    </div>
+
 
     <!-- Comments Section -->
     <div class="section comments-section">
@@ -133,8 +118,6 @@ import DOMPurify from 'dompurify';
 
 const route = useRoute();
 const paper = ref(null);
-const recommendations = ref([]);
-const currentLevel = ref("basic");
 const isBookmarked = ref(false);
 const reviews = ref([]);
 const newComment = ref("");
@@ -194,11 +177,11 @@ const formatDate = (date) => new Date(date).toLocaleDateString();
 const checkBookmarkStatus = async (id) => {
   try {
     // 현재는 API가 '북마크 리스트'만 줌. 개별 체크 API가 없으면 리스트를 가져와서 확인해야 함.
-    // 하지만 toggleBookmark 응답으로 status를 주므로, 처음 로드 시에는 리스트를 확인하거나 
-    // PaperDetail API에 is_bookmarked 필드가 있으면 좋음.
-    // 현재 PaperDetailSerializer에는 is_bookmarked가 없음. 
-    // 임시로 '내 북마크 목록'을 가져와서 확인 (비효율적이지만 확실함)
-    const bookmarks = await paperService.getBookmarkedPapers();
+    const res = await paperService.getBookmarkedPapers();
+    
+    // Handle pagination (if API returns { count, results })
+    const bookmarks = res && res.results ? res.results : res;
+    
     isBookmarked.value = bookmarks.some(b => b.id === Number(id));
   } catch (e) {
     console.error("Failed to check bookmark status", e);
@@ -209,7 +192,12 @@ const handleToggleBookmark = async () => {
   if (!paper.value) return;
   try {
     const res = await paperService.toggleBookmark(paper.value.id);
-    isBookmarked.value = res.bookmarked;
+    if (res && typeof res.bookmarked !== 'undefined') {
+      isBookmarked.value = res.bookmarked;
+    } else {
+      // Fallback if API response is not consistent
+      await checkBookmarkStatus(paper.value.id);
+    }
   } catch (e) {
     console.error("Toggle bookmark failed", e);
     alert("로그인이 필요합니다.");
@@ -246,15 +234,13 @@ const submitReview = async () => {
 const loadPaper = async (id) => {
   try {
     paper.value = null;
-    recommendations.value = [];
+
     paper.value = await paperService.getPaperDetail(id);
     
     // Load additional data
     await checkBookmarkStatus(id);
     await loadReviews(id);
     
-    // Fetch recommendations
-    // recommendations.value = await paperService.getRecommendations(id)
   } catch (e) {
     console.error(e);
   }
