@@ -51,3 +51,12 @@ export const createReview = async (id, reviewData) => {
   return data
 }
 
+export const updateReview = async (paperId, reviewId, reviewData) => {
+  const { data } = await api.patch(`/papers/${paperId}/reviews/${reviewId}/update/`, reviewData)
+  return data
+}
+
+export const deleteReview = async (paperId, reviewId) => {
+  await api.delete(`/papers/${paperId}/reviews/${reviewId}/delete/`)
+}
+

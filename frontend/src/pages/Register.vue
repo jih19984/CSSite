@@ -48,7 +48,14 @@ const password = ref('')
 const passwordConfirm = ref('')
 
 const handleRegister = async () => {
+  if (email.value.includes('@gmail.com')) {
+    alert('Gmail 사용자는 구글 로그인을 이용해주세요.')
+    router.push('/')
+    return
+  }
+
   if (password.value !== passwordConfirm.value) {
+
     error.value = '비밀번호가 일치하지 않습니다.'
     return
   }

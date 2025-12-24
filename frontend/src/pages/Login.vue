@@ -60,8 +60,15 @@ const password = ref('')
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
 
 const handleLogin = async () => {
+  if (email.value.includes('@gmail.com')) {
+    alert('Gmail 사용자는 구글 로그인을 이용해주세요.')
+    router.push('/')
+    return
+  }
+
   try {
     await loginUser({ email: email.value, password: password.value })
+
     router.push('/home')
   } catch (err) {
     // Error handled in composable

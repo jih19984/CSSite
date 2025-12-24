@@ -1,5 +1,9 @@
 from rest_framework import serializers
+from rest_framework import serializers
+from django.contrib.auth import get_user_model
 from .models import Paper, Category, Topic, PaperSummary, PaperReview
+
+User = get_user_model()
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -97,8 +101,14 @@ class RecommendedPaperSerializer(serializers.ModelSerializer):
             'similarity_score',  # 코사인 유사도 (0~1)
         ]
 
+class UserSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ['id', 'name', 'email', 'picture']
+
+
 class PaperReviewSerializer(serializers.ModelSerializer):
-    user = serializers.StringRelatedField(read_only=True)
+    user = UserSummarySerializer(read_only=True)
     # 서버에서 논문의 제목도 포함해서 보내주도록 설정
     paper = PaperListSerializer(read_only=True)
 
