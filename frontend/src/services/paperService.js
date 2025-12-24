@@ -17,7 +17,7 @@ export const getRecommendations = async (paperId) => {
 
 export const getPaperSummary = async (id, level) => {
   const { data } = await api.get(`/papers/${id}/summary/`, {
-    params: { level }
+    params: { level, use_full_text: true }
   })
   return data
 }
