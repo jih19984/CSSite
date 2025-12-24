@@ -59,6 +59,55 @@ class ArxivFetcher:
         """
         return f"https://arxiv.org/pdf/{arxiv_id}.pdf"
 
+    def _remove_references_section(self, text: str) -> str:
+        """
+        텍스트에서 References 섹션 이후를 제거
+
+        Args:
+            text: 전체 텍스트
+
+        Returns:
+            References 이전까지의 텍스트
+        """
+        import re
+
+        # References 섹션을 찾기 위한 패턴들
+        # 패턴 설명:
+        # - 줄바꿈 후 References/REFERENCES 단독으로 나타나는 경우
+        # - 숫자나 특수문자 없이 독립된 섹션 헤더로 나타나는 경우
+        patterns = [
+            r'\n+\s*References\s*\n+',           # 가장 일반적인 형태
+            r'\n+\s*REFERENCES\s*\n+',           # 대문자 버전
+            r'\n+\s*Bibliography\s*\n+',         # Bibliography
+            r'\n+\s*BIBLIOGRAPHY\s*\n+',         # 대문자 Bibliography
+            r'\n+\s*Reference\s*\n+',            # Reference (단수형)
+            r'\n+\s*REFERENCE\s*\n+',            # 대문자 Reference
+            r'\n+References\n+',                 # 공백 없이
+            r'\n+REFERENCES\n+',                 # 공백 없이 대문자
+        ]
+
+        earliest_position = len(text)  # 기본값: 텍스트 끝
+
+        for pattern in patterns:
+            # 텍스트의 후반부(50% 이후)에서만 검색 (본문의 "reference" 단어와 구분)
+            search_start = len(text) // 2
+            match = re.search(pattern, text[search_start:], re.IGNORECASE)
+            if match:
+                position = search_start + match.start()
+                if position < earliest_position:
+                    earliest_position = position
+                    logger.info(f"Found references section at position {position}")
+
+        if earliest_position < len(text):
+            original_length = len(text)
+            text = text[:earliest_position].strip()
+            removed_length = original_length - len(text)
+            logger.info(f"Removed {removed_length} characters after references section")
+        else:
+            logger.info("No references section found, keeping full text")
+
+        return text
+
     def download_pdf(self, url: str) -> Optional[Path]:
         """
         arXiv PDF 다운로드
@@ -133,6 +182,9 @@ class ArxivFetcher:
             logger.info(f"Extracting text from PDF: {pdf_path}")
             result = extract_text_from_pdf(str(pdf_path))
             full_text = result['text']
+
+            # References 섹션 이후 제거 (참고문헌은 요약에 불필요)
+            full_text = self._remove_references_section(full_text)
 
             logger.info(
                 f"Successfully extracted {len(full_text)} characters "
