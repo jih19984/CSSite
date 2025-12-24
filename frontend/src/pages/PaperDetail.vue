@@ -3,8 +3,18 @@
     <button @click="$router.back()" class="back-btn">← 돌아가기</button>
 
     <div class="paper-header">
-      <div class="tags">
-        <span class="category">{{ paper.category.name }}</span>
+      <div class="header-top">
+        <div class="tags">
+          <span class="category">{{ paper.category.name }}</span>
+        </div>
+        <button 
+          class="bookmark-btn" 
+          :class="{ active: isBookmarked }" 
+          @click="handleToggleBookmark"
+          title="북마크"
+        >
+          <span class="star-icon">★</span>
+        </button>
       </div>
       <h1 class="title">{{ paper.title }}</h1>
       <p class="authors">{{ paper.authors }}</p>
@@ -69,6 +79,43 @@
       </div>
       <p v-else>추천 논문을 불러오는 중...</p>
     </div>
+
+    <!-- Comments Section -->
+    <div class="section comments-section">
+      <h2>Comments</h2>
+      
+      <!-- Comment List -->
+      <div class="comments-list" v-if="reviews.length > 0">
+        <div v-for="review in reviews" :key="review.id" class="comment-card">
+          <div class="comment-header">
+            <span class="user-name">{{ review.user.name }}</span>
+            <span class="comment-date">{{ formatDate(review.created_at) }}</span>
+            <div class="rating-badge">★ {{ review.rating }}</div>
+          </div>
+          <p class="comment-text">{{ review.content }}</p>
+        </div>
+      </div>
+      <p v-else class="no-comments">아직 작성된 코멘트가 없습니다.</p>
+
+      <!-- Comment Form -->
+      <div class="comment-form-box">
+        <h3>코멘트 작성하기</h3>
+        <div class="rating-input">
+          <span>평점: </span>
+          <select v-model="newRating">
+            <option v-for="r in 5" :key="r" :value="r">{{ r }}점</option>
+          </select>
+        </div>
+        <textarea 
+          v-model="newComment" 
+          placeholder="논문에 대한 생각이나 질문을 남겨주세요."
+          rows="3"
+        ></textarea>
+        <button @click="submitReview" :disabled="isSubmittingReview" class="submit-btn">
+          {{ isSubmittingReview ? '작성 중...' : '등록' }}
+        </button>
+      </div>
+    </div>
   </div>
   <div v-else class="loading">
     <div class="spinner"></div>
@@ -88,6 +135,11 @@ const route = useRoute();
 const paper = ref(null);
 const recommendations = ref([]);
 const currentLevel = ref("basic");
+const isBookmarked = ref(false);
+const reviews = ref([]);
+const newComment = ref("");
+const newRating = ref(5);
+const isSubmittingReview = ref(false);
 
 const levels = [
   { value: "basic", label: "Basic" },
@@ -138,11 +190,69 @@ const generateSummary = async () => {
 
 const formatDate = (date) => new Date(date).toLocaleDateString();
 
+// Bookmarks & Reviews Logic
+const checkBookmarkStatus = async (id) => {
+  try {
+    // 현재는 API가 '북마크 리스트'만 줌. 개별 체크 API가 없으면 리스트를 가져와서 확인해야 함.
+    // 하지만 toggleBookmark 응답으로 status를 주므로, 처음 로드 시에는 리스트를 확인하거나 
+    // PaperDetail API에 is_bookmarked 필드가 있으면 좋음.
+    // 현재 PaperDetailSerializer에는 is_bookmarked가 없음. 
+    // 임시로 '내 북마크 목록'을 가져와서 확인 (비효율적이지만 확실함)
+    const bookmarks = await paperService.getBookmarkedPapers();
+    isBookmarked.value = bookmarks.some(b => b.id === Number(id));
+  } catch (e) {
+    console.error("Failed to check bookmark status", e);
+  }
+};
+
+const handleToggleBookmark = async () => {
+  if (!paper.value) return;
+  try {
+    const res = await paperService.toggleBookmark(paper.value.id);
+    isBookmarked.value = res.bookmarked;
+  } catch (e) {
+    console.error("Toggle bookmark failed", e);
+    alert("로그인이 필요합니다.");
+  }
+};
+
+const loadReviews = async (id) => {
+  try {
+    reviews.value = await paperService.getReviews(id);
+  } catch (e) {
+    console.error("Failed to load reviews", e);
+  }
+};
+
+const submitReview = async () => {
+  if (!newComment.value.trim()) return;
+  isSubmittingReview.value = true;
+  try {
+    const reviewData = {
+      content: newComment.value,
+      rating: newRating.value
+    };
+    await paperService.createReview(paper.value.id, reviewData);
+    newComment.value = "";
+    await loadReviews(paper.value.id); // Reload reviews
+  } catch (e) {
+    console.error("Review submission failed", e);
+    alert("리뷰 작성에 실패했거나 이미 작성하셨습니다.");
+  } finally {
+    isSubmittingReview.value = false;
+  }
+};
+
 const loadPaper = async (id) => {
   try {
     paper.value = null;
     recommendations.value = [];
     paper.value = await paperService.getPaperDetail(id);
+    
+    // Load additional data
+    await checkBookmarkStatus(id);
+    await loadReviews(id);
+    
     // Fetch recommendations
     // recommendations.value = await paperService.getRecommendations(id)
   } catch (e) {
@@ -442,5 +552,159 @@ watch(
   margin: 3rem 0;
   border: 0;
   border-top: 1px solid #dee2e6;
+}
+/* Bookmark Styles */
+.header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.bookmark-btn {
+  background: none;
+  border: 1px solid #e9ecef;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.bookmark-btn .star-icon {
+  font-size: 1.5rem;
+  color: #dee2e6;
+  line-height: 1;
+}
+
+.bookmark-btn.active {
+  border-color: #ffd43b;
+  background-color: #fff9db;
+}
+
+.bookmark-btn.active .star-icon {
+  color: #fcc419;
+}
+
+.bookmark-btn:hover {
+  transform: scale(1.1);
+}
+
+/* Review Styles */
+.comments-section {
+  margin-top: 4rem;
+  padding-top: 2rem;
+  border-top: 1px solid #e9ecef;
+}
+
+.comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.comment-card {
+  background: #f8f9fa;
+  padding: 1.5rem;
+  border-radius: 12px;
+}
+
+.comment-header {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.user-name {
+  font-weight: 600;
+  color: #2c3e50;
+}
+
+.comment-date {
+  font-size: 0.85rem;
+  color: #adb5bd;
+}
+
+.rating-badge {
+  background: #fff9db;
+  color: #f08c00;
+  padding: 0.2rem 0.6rem;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.comment-text {
+  color: #495057;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.no-comments {
+  color: #868e96;
+  font-style: italic;
+  text-align: center;
+  padding: 2rem;
+  background: #f8f9fa;
+  border-radius: 8px;
+}
+
+.comment-form-box {
+  background: white;
+  border: 1px solid #e9ecef;
+  padding: 1.5rem;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+.comment-form-box h3 {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  font-size: 1.1rem;
+}
+
+.rating-input {
+  margin-bottom: 1rem;
+}
+
+.rating-input select {
+  padding: 0.3rem;
+  border-radius: 4px;
+  border: 1px solid #ced4da;
+}
+
+.comment-form-box textarea {
+  width: 100%;
+  padding: 1rem;
+  border: 1px solid #e9ecef;
+  border-radius: 8px;
+  resize: vertical;
+  margin-bottom: 1rem;
+  font-family: inherit;
+}
+
+.comment-form-box textarea:focus {
+  outline: none;
+  border-color: #42b883;
+}
+
+.submit-btn {
+  background: #228be6;
+  color: white;
+  border: none;
+  padding: 0.7rem 1.5rem;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  float: right;
+}
+
+.submit-btn:disabled {
+  background: #a5d8ff;
+  cursor: not-allowed;
 }
 </style>

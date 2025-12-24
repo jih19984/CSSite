@@ -21,6 +21,7 @@ from .serializers import (
 )
 from .models import UserActivityHistory
 from .utils import get_user_recent_activities, get_user_activity_stats
+from papers.serializers import PaperReviewSerializer
 
 User = get_user_model()
 
@@ -208,6 +209,8 @@ def google_auth_view(request):
     """
     serializer = GoogleAuthSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
+
+    print(f"DEBUG: Google Auth View Called. Data: {request.data.keys()}")
 
     token = serializer.validated_data['token']
 
@@ -417,3 +420,26 @@ def activity_history_detail(request, pk):
                 data['summary_content'] = None
 
     return Response(data, status=status.HTTP_200_OK)
+
+
+@swagger_auto_schema(
+    method='get',
+    operation_summary="나의 리뷰 목록 조회",
+    operation_description="현재 로그인한 사용자가 작성한 모든 리뷰를 조회합니다.",
+    responses={
+        200: PaperReviewSerializer(many=True),
+        401: "인증 실패"
+    }
+)
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def my_reviews_view(request):
+    """
+    나의 리뷰 목록 조회
+    GET /api/auth/my-reviews/
+    """
+    from papers.models import PaperReview
+
+    reviews = PaperReview.objects.filter(user=request.user).select_related('paper').order_by('-created_at')
+    serializer = PaperReviewSerializer(reviews, many=True)
+    return Response(serializer.data, status=status.HTTP_200_OK)
