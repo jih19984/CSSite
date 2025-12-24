@@ -85,6 +85,9 @@ chmod +x scripts/dev-setup.sh
 
 또는 수동으로:
 ```bash
+# Docker 이미지 빌드
+docker-compose build --no-cache
+
 # 컨테이너 빌드 및 시작
 docker-compose up -d
 
@@ -108,8 +111,6 @@ docker-compose exec -e WITH_EMBEDDING=true backend python load_fixtures.py
 - **Swagger API 문서**: http://localhost:8000/swagger/
 - **ReDoc API 문서**: http://localhost:8000/redoc/
 - **Admin 페이지**: http://localhost:8000/admin/
-
-
 
 ## 개발 가이드
 
