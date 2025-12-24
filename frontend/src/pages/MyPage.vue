@@ -30,20 +30,7 @@
     <!-- Tab Content -->
     <div class="tab-content">
       
-      <!-- 1. Activity History Tab -->
-      <div v-if="currentTab === 'activity'" class="tab-pane">
-         <div v-if="activities.length > 0" class="activity-list">
-           <!-- Simplified Activity Item -->
-           <div v-for="item in activities" :key="item.id" class="list-item">
-             <div class="item-header">
-               <span class="type-badge">{{ item.activity_type_display }}</span>
-               <span class="date">{{ formatDate(item.created_at) }}</span>
-             </div>
-             <p class="description">{{ item.description }}</p>
-           </div>
-         </div>
-         <p v-else class="empty-state">최근 활동 기록이 없습니다.</p>
-      </div>
+
 
       <!-- 2. Bookmarks Tab -->
       <div v-if="currentTab === 'bookmarks'" class="tab-pane">
@@ -72,14 +59,14 @@
             v-for="review in myReviews" 
             :key="review.id" 
             class="review-card"
-            @click="$router.push(`/paper/${review.paper.id}`)"
-          >
-            <div class="review-header">
-              <span class="paper-title-sm">{{ review.paper.title }}</span>
+             @click="goToPaper(review)"
+           >
+            <h3>{{ review.paper.title }}</h3>
+            <div class="review-meta">
               <span class="rating">★ {{ review.rating }}</span>
+              <span class="date">{{ formatDate(review.created_at) }}</span>
             </div>
             <p class="review-content">{{ review.content }}</p>
-            <span class="date-sm">{{ formatDate(review.created_at) }}</span>
           </div>
         </div>
         <p v-else class="empty-state">작성한 코멘트가 없습니다.</p>
@@ -100,13 +87,12 @@ const router = useRouter()
 const { user, logoutUser } = useAuth()
 
 const tabs = [
-  { id: 'activity', label: '활동 기록' },
   { id: 'bookmarks', label: '내 북마크' },
   { id: 'reviews', label: '내 리뷰' }
 ]
-const currentTab = ref('activity')
+const currentTab = ref('bookmarks')
 
-const activities = ref([])
+
 const bookmarks = ref([])
 const myReviews = ref([])
 
@@ -117,17 +103,37 @@ const handleLogout = async () => {
 
 const formatDate = (date) => new Date(date).toLocaleDateString()
 
+const goToPaper = (review) => {
+  console.log("Navigating to paper w/ review:", review);
+  if (review.paper && review.paper.id) {
+    router.push(`/paper/${review.paper.id}`);
+  } else if (review.paper_id) {
+    // Fallback for flat structure
+    router.push(`/paper/${review.paper_id}`);
+  } else {
+    console.error("Paper ID missing in review object", review);
+    alert("논문 정보를 찾을 수 없습니다.");
+  }
+}
+
 const fetchData = async () => {
   try {
     // Parallel fetch for efficiency
-    const [actData, bookData, revData] = await Promise.all([
-      authService.getActivityHistory(10),
+    const [bookData, revData] = await Promise.all([
       paperService.getBookmarkedPapers(),
       authService.getMyReviews()
     ])
-    activities.value = actData
     bookmarks.value = bookData
     myReviews.value = revData
+    console.log('Bookmarks Data:', bookData) // Debugging
+    console.log('My Reviews Data:', revData) // Debugging
+    
+    // Handle pagination (if API returns { count, results })
+    if (bookData && bookData.results) {
+        bookmarks.value = bookData.results
+    } else {
+        bookmarks.value = bookData
+    }
   } catch (e) {
     console.error("Failed to fetch mypage data", e)
   }
@@ -293,25 +299,39 @@ onMounted(async () => {
   margin-bottom: 0.5rem;
 }
 
-.paper-title-sm {
-  font-weight: 600;
-  color: #228be6;
+/* Review Card Styles */
+.review-meta {
+  display: flex;
+  gap: 0.8rem;
+  margin-bottom: 0.8rem;
+  font-size: 0.9rem;
+  align-items: center;
 }
 
 .rating {
   color: #f08c00;
   font-weight: 600;
+  background: #fff9db;
+  padding: 0.1rem 0.5rem;
+  border-radius: 4px;
+}
+
+.review-card h3 {
+  margin: 0 0 0.5rem 0;
+  font-size: 1.2rem;
+  color: #212529;
 }
 
 .review-content {
-  margin: 0 0 0.5rem 0;
+  margin: 0;
   color: #495057;
   line-height: 1.5;
-}
-
-.date-sm {
-  font-size: 0.8rem;
-  color: #adb5bd;
+  font-size: 0.95rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* Activity Styles */
