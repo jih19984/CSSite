@@ -347,20 +347,6 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
                 type=openapi.TYPE_INTEGER,
                 default=10
             ),
-            openapi.Parameter(
-                'category',
-                openapi.IN_QUERY,
-                description='동일 카테고리 내에서만 추천할지 여부',
-                type=openapi.TYPE_BOOLEAN,
-                default=False
-            ),
-            openapi.Parameter(
-                'topics',
-                openapi.IN_QUERY,
-                description='공통 토픽을 가진 논문만 추천할지 여부',
-                type=openapi.TYPE_BOOLEAN,
-                default=False
-            ),
         ],
         responses={
             200: openapi.Response(
@@ -381,17 +367,15 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
             500: "서버 오류"
         }
     )
-    @action(detail=True, methods=['get'], url_path='recommendations')
+    @action(detail=True, methods=['get'], url_path='recommendations', filter_backends=[])
     def get_recommendations(self, request, pk=None):
         """
         코사인 유사도 기반 유사 논문 추천
 
-        GET /api/papers/{id}/recommendations?limit=10&category=true&topics=false
+        GET /api/papers/{id}/recommendations?limit=10
 
         Query Parameters:
             - limit (int): 추천 개수 (기본값: 10, 최대: 50)
-            - category (bool): 동일 카테고리 필터링 (기본값: false)
-            - topics (bool): 공통 토픽 필터링 (기본값: false)
 
         Returns:
             - 유사도 순으로 정렬된 논문 목록
@@ -401,8 +385,6 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
 
         # 파라미터 파싱
         limit = int(request.query_params.get('limit', 10))
-        category_filter = request.query_params.get('category', 'false').lower() == 'true'
-        topic_filter = request.query_params.get('topics', 'false').lower() == 'true'
 
         # limit 제한
         if limit > 50:
@@ -415,16 +397,15 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
             recommended_papers = recommend_similar_papers(
                 paper=paper,
                 limit=limit,
-                category_filter=category_filter,
-                topic_filter=topic_filter
+                category_filter=False,
+                topic_filter=False
             )
 
             # Serialize
             serializer = RecommendedPaperSerializer(recommended_papers, many=True)
 
             logger.info(
-                f"Recommended {len(recommended_papers)} papers for paper {paper.id} "
-                f"(category_filter={category_filter}, topic_filter={topic_filter})"
+                f"Recommended {len(recommended_papers)} papers for paper {paper.id}"
             )
 
             return Response({
@@ -437,8 +418,10 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
             logger.warning(f"Recommendation failed for paper {paper.id}: {str(e)}")
             return Response(
                 {
-                    'error': str(e),
-                    'detail': '이 논문에는 아직 임베딩이 생성되지 않았습니다.'
+                    'error': '논문 임베딩을 찾을 수 없습니다',
+                    'detail': '이 논문에는 아직 임베딩이 생성되지 않았습니다. 임베딩 생성 후 다시 시도해주세요.',
+                    'paper_id': paper.id,
+                    'paper_title': paper.title
                 },
                 status=status.HTTP_400_BAD_REQUEST
             )
