@@ -336,6 +336,95 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     @swagger_auto_schema(
+        method='patch',
+        operation_summary="논문 리뷰 수정",
+        operation_description="자신이 작성한 논문 리뷰를 수정합니다.",
+        request_body=PaperReviewSerializer,
+        responses={
+            200: PaperReviewSerializer,
+            403: "본인의 리뷰만 수정할 수 있습니다",
+            404: "리뷰를 찾을 수 없습니다",
+            401: "인증되지 않은 사용자"
+        }
+    )
+    @action(detail=True, methods=['patch'], url_path='reviews/(?P<review_id>[^/.]+)/update', permission_classes=[IsAuthenticated])
+    def update_review(self, request, pk=None, review_id=None):
+        paper = self.get_object()
+        user = request.user
+
+        try:
+            review = PaperReview.objects.get(id=review_id, paper=paper)
+        except PaperReview.DoesNotExist:
+            return Response({'detail': '리뷰를 찾을 수 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
+
+        # 본인의 리뷰인지 확인
+        if review.user != user:
+            return Response({'detail': '본인의 리뷰만 수정할 수 있습니다.'}, status=status.HTTP_403_FORBIDDEN)
+
+        serializer = PaperReviewSerializer(review, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+
+            # 사용자 활동 로깅
+            try:
+                log_user_activity(
+                    user=user,
+                    activity_type=UserActivityHistory.ActivityType.PAPER_REVIEW_UPDATED,
+                    content_object=paper,
+                    metadata={
+                        'review_id': review.id,
+                        'rating': serializer.validated_data.get('rating', review.rating)
+                    }
+                )
+            except Exception as e:
+                logger.warning(f"Failed to log activity for review update: {str(e)}")
+
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    @swagger_auto_schema(
+        method='delete',
+        operation_summary="논문 리뷰 삭제",
+        operation_description="자신이 작성한 논문 리뷰를 삭제합니다.",
+        responses={
+            204: "리뷰 삭제 성공",
+            403: "본인의 리뷰만 삭제할 수 있습니다",
+            404: "리뷰를 찾을 수 없습니다",
+            401: "인증되지 않은 사용자"
+        }
+    )
+    @action(detail=True, methods=['delete'], url_path='reviews/(?P<review_id>[^/.]+)/delete', permission_classes=[IsAuthenticated])
+    def delete_review(self, request, pk=None, review_id=None):
+        paper = self.get_object()
+        user = request.user
+
+        try:
+            review = PaperReview.objects.get(id=review_id, paper=paper)
+        except PaperReview.DoesNotExist:
+            return Response({'detail': '리뷰를 찾을 수 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
+
+        # 본인의 리뷰인지 확인
+        if review.user != user:
+            return Response({'detail': '본인의 리뷰만 삭제할 수 있습니다.'}, status=status.HTTP_403_FORBIDDEN)
+
+        # 사용자 활동 로깅 (삭제 전)
+        try:
+            log_user_activity(
+                user=user,
+                activity_type=UserActivityHistory.ActivityType.PAPER_REVIEW_DELETED,
+                content_object=paper,
+                metadata={
+                    'review_id': review.id,
+                    'rating': review.rating
+                }
+            )
+        except Exception as e:
+            logger.warning(f"Failed to log activity for review deletion: {str(e)}")
+
+        review.delete()
+        return Response({'detail': '리뷰가 삭제되었습니다.'}, status=status.HTTP_204_NO_CONTENT)
+
+    @swagger_auto_schema(
         method='get',
         operation_summary="유사 논문 추천",
         operation_description="코사인 유사도 기반으로 유사한 논문을 추천합니다",
