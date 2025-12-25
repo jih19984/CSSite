@@ -1,55 +1,134 @@
-# CSSite 프로젝트
+# CS 지식 큐레이션 플랫폼 (CS Insight Platform)
 
-> 📚 논문 추천 시스템 - YouTube 영상 및 PDF 분석 기반 학술 논문 추천 서비스
-
-## 📖 문서
-- [배포 가이드](DEPLOYMENT.md) - Docker를 이용한 프로덕션 배포
-- [개발 환경 설정](#개발-환경-설정)
+컴퓨터 과학(CS) 분야의 방대한 논문, PDF 문서, YouTube 영상을 **AI 기반으로 요약 및 분석**하여 사용자 맞춤형 학습 경험을 제공하는 웹 플랫폼입니다.
 
 ---
 
-## 2025-12-24 업데이트 요약 (브랜치: `frontend_backend/fix/recommendation-papers`)
+## � 프로젝트 개요
+연구 논문이나 기술 문서는 난해하고, 영상 자료는 길이가 길어 핵심을 파악하기 어렵습니다. 본 프로젝트는 **OpenAI GPT-5-mini** 모델과 **RAG(Retrieval-Augmented Generation)** 기술을 활용하여, 사용자의 수준(초급/중급/과급)에 맞춘 **맞춤형 요약**을 제공하고, **퀴즈 및 복습 시스템**을 통해 학습 효과를 극대화합니다.
 
-### 🎨 프론트엔드 변경 사항
-1. **사이드바 UI 개편**
-    - **미니 사이드바**: 기본 너비 `12px` (거의 보이지 않음)에서 마우스 오버 시 `260px`로 확장되는 기능을 구현했습니다.
-    - **최근 기록**: 사이드바에 '최근 기록' 섹션을 추가하여 이전 세션으로 빠르게 이동할 수 있습니다.
-    - **삭제 기능**: 사이드바에서 개별 기록을 삭제할 수 있는 기능을 추가했습니다.
+---
 
-2. **히스토리 상세 페이지 디자인 개편**
-    - **레이아웃**: 반응형 **2단 레이아웃**을 적용했습니다 (좌측: 영상/요약, 우측: 추천 논문).
-    - **디자인**: 그림자와 타이포그래피를 강조한 카드 기반 디자인('Premium' 스타일)을 적용했습니다.
-    - **추천 논문 최적화**: 우측 추천 논문 카드를 컴팩트하게 변경하고, 요약문을 2줄로 제한하여 밀도 있게 표현했습니다.
-    - **반응성 개선**: 사이드바 항목 클릭 시 페이지 새로고침 없이 내용이 즉시 업데이트되도록 수정했습니다.
+## 🛠 기술 스택 (Tech Stack)
 
-3. **추천 흐름 통합**
-    - YouTube 및 PDF 분석 흐름을 통일하여, 분석 완료 후 지속성 있는 `히스토리 상세` 페이지(세션 기반)로 자동 이동하도록 변경했습니다.
+### Fronend
+*   **Framework**: Vue 3 (Composition API)
+*   **Build Tool**: Vite
+*   **Language**: JavaScript (ES6+)
+*   **State Management**: Pinia (Store)
+*   **Styling**: CSS3, TailwindCSS (Utility-first)
+*   **Visuals & Animations**: `Three.js` (3D Objects), `GSAP` (Advanced Animations), `AOS` (Scroll Animations)
+*   **Math Rendering**: KaTeX
+*   **Auth**: Google OAuth 2.0
 
-### 🛠️ 백엔드 변경 사항
-1. **세션 기반 히스토리**
-    - `UserActivityHistory` 모델에 `RECOMMENDATION_SESSION` 타입을 추가하고 이를 중심으로 로직을 개편했습니다.
-    - 중복되거나 불필요한 중간 로그(예: `VIDEO_CREATED`)를 제거하고 세션 단위 로그로 통합했습니다.
+### Backend
+*   **Framework**: Django REST Framework (DRF)
+*   **Database**: PostgreSQL
+*   **Vector DB Extension**: `pgvector` (for Embeddings)
+*   **Authentication**: JWT (SimpleJWT)
+*   **Asynchronous Tasks**: Celery + Redis (for long-running summary generation)
+*   **API Documentation**: Swagger (drf-yasg)
+*   **Infrastructure**: Docker, Nginx, Gunicorn
 
-2. **요약 생성 성능 향상**
-    - **품질 개선**: `Basic`, `Intermediate`, `Advanced` 각 단계별 프롬프트를 개선하여 더 길고 상세한 요약을 생성하도록 했습니다.
-    - **API 제한 해제**: OpenAI API 호출 시 `max_tokens`를 늘려 요약문이 중간에 잘리는 현상을 방지했습니다.
+### AI & Data
+*   **LLM Model**: `gpt-5-mini` (High-performance Summarization)
+*   **Embedding Model**: `text-embedding-3-small` (1536 Dimensions)
+*   **API Gateway**: GMS (Gateway Management System)
 
-3. **API 안정성 강화**
-    - **데이터 보장**: `users/views.py`에서 `summary_content`와 `recommendations` 필드가 항상 반환되도록 수정하여 프론트엔드 에러를 방지했습니다.
-    - **디버깅**: 메타데이터 조회 실패 시 원인을 파악할 수 있도록 로그를 추가했습니다.
+---
 
-### 🐞 문제 해결 및 트러블슈팅 (Troubleshooting)
+## 💾 ERD (Entity Relationship Diagram)
 
-#### 1. Google 로그인 간헐적 401 오류 해결 (2025-12-24)
-- **증상**: 구글 로그인 시도 시 `POST /api/auth/google/` 요청이 백엔드에 도달하기 전에 401 Unauthorized 에러로 차단됨.
-- **원인**:
-    - Axios 인터셉터가 로그인 요청에도 **기존에 로컬 스토리지에 저장되어 있던(하지만 만료된) Access Token**을 Authorization 헤더에 자동으로 첨부함.
-    - 백엔드(SimpleJWT)는 `AllowAny` 엔드포인트라도 헤더에 토큰이 있으면 유효성을 검증하며, 만료된 경우 401 에러를 반환함.
-    - `api.defaults.headers.common`에 이전 토큰이 남아있어 자동으로 삽입되는 경우도 발생.
-- **해결 방법 (`frontend/src/services/api.js`)**:
-    - `auth/` 관련 공개 엔드포인트(로그인, 회원가입, 소셜로그인) 요청 시 인터셉터에서 **강제로 Authorization 헤더를 삭제**하도록 수정.
-    ```javascript
-    if (isPublic) {
-        delete config.headers.Authorization; // 명시적 제거
-    }
-    ```
+주요 데이터 모델 간의 관계입니다.
+
+```mermaid
+erDiagram
+    User ||--o{ UserActivityHistory : "logs activity"
+    User ||--o{ Bookmark : "bookmarks"
+    User ||--o{ Review : "writes"
+    
+    Paper ||--o{ PaperSummary : "has summaries (Basic/Inter/Adv)"
+    Paper ||--o{ Bookmark : "is bookmarked by"
+    Paper ||--o{ Review : "is reviewed by"
+    Paper }|--|| Category : "belongs to"
+    Paper }|--|{ Topic : "has topics"
+
+    Video ||--|| VideoTranscript : "has transcript"
+    VideoTranscript ||--o{ TranscriptSummary : "has summaries"
+
+    Document ||--o{ DocumentSummary : "has summaries"
+```
+
+### 주요 테이블 설명
+1.  **User**: 구글 소셜 로그인 및 이메일 기반 사용자.
+2.  **Paper / PaperSummary**: arXiv 논문 메타데이터와 난이도별 요약본. `pgvector`를 이용한 임베딩 벡터 포함.
+3.  **Video / Transcript**: YouTube 영상 정보 및 추출된 자막, 그리고 이에 대한 요약.
+4.  **Document**: 사용자가 직접 업로드한 PDF 파일 및 텍스트 추출/요약 데이터.
+5.  **Review**: 논문에 대한 평점 및 사용자 리뷰.
+6.  **UserActivityHistory**: 사용자의 모든 활동 로그(조회, 요약 요청 등)를 기록하여 개인화 추천에 활용.
+
+---
+
+## 🎯 Use Case Diagram
+
+사용자가 플랫폼에서 수행할 수 있는 주요 기능 흐름입니다.
+
+```mermaid
+flowchart LR
+    User(User)
+    
+    subgraph Auth
+    Login[Social Login / JWT Auth]
+    end
+
+    subgraph Content_Consumption
+    Search[Search Papers]
+    ViewPaper[View Paper Summary (Level-based)]
+    ViewVideo[Input YouTube URL -> View Summary]
+    UploadPDF[Upload PDF -> View Summary]
+    end
+
+    subgraph Interaction
+    Review[Write Review / Rate]
+    Bookmark[Bookmark Content]
+    Quiz[Take Understanding Quiz]
+    end
+
+    User --> Login
+    Login --> Search
+    Login --> ViewVideo
+    Login --> UploadPDF
+    
+    Search --> ViewPaper
+    ViewPaper --> Review
+    ViewPaper --> Bookmark
+    
+    ViewVideo --> Bookmark
+    UploadPDF --> Bookmark
+```
+
+---
+
+## 🤖 AI 기술 활용 (AI Technology)
+
+### 1. 난이도별 맞춤 요약 (Adaptive Summarization)
+*   사용자의 지식 수준에 맞춰 **Basic (초보자)**, **Intermediate (전공자)**, **Advanced (전문가)** 3단계로 요약을 생성합니다.
+*   **Model**: `gpt-5-mini`
+*   **Strict Prompt Engineering**: 할루시네이션(Hallucination) 방지 및 전문 큐레이터 페르소나 적용.
+
+### 2. 벡터 검색 및 추천 (Sementic Search & RecSys)
+*   논문, 영상 자막, 문서 내용을 임베딩 벡터(1536차원)로 변환하여 DB에 저장합니다.
+*   사용자가 읽은 콘텐츠와 유사한 의미를 가진 논문을 `pgvector`의 코사인 유사도 검색을 통해 추천합니다.
+
+### 3. 대용량 처리 (Large Context Processing)
+*   논문 전문(Full Text)이나 긴 영상 자막(Transcript)을 처리하기 위해 긴 컨텍스트 윈도우를 활용하며, 필요시 청크(Chunk) 단위로 분할 처리합니다.
+
+---
+
+## 🌟 핵심 기능 (Core Features)
+
+1.  **논문 큐레이션**: 최신 CS 논문을 매일 업데이트하고, 핵심 내용을 빠르게 파악할 수 있도록 요약 제공.
+2.  **YouTube 자막 분석**: 영어로 된 긴 기술 세미나/강의 영상을 한글로 핵심 요약.
+3.  **PDF 문서 분석**: 사용자가 소장한 전공 서적이나 문서를 업로드하면 즉시 분석.
+4.  **인터랙티브 UI**: 3D 스크롤 효과와 반응형 애니메이션으로 몰입감 있는 사용자 경험 제공.
+5.  **학습 관리**: 읽은 논문 히스토리, 북마크, 리뷰 관리를 통한 나만의 지식 보관함.
