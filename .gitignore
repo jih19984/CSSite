@@ -477,9 +477,6 @@ $RECYCLE.BIN/
 ### Docker & Deployment ###
 # SSL certificates
 certbot/
-# nginx runtime files (allow templates)
-nginx/*.pid
-nginx/*.log
 
 # Database backups
 backups/
