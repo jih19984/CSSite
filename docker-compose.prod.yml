@@ -18,6 +18,13 @@ services:
       - cssite_network
     restart: unless-stopped
 
+  tor:
+    image: dperson/torproxy
+    container_name: cssite_tor_proxy
+    networks:
+      - cssite_network
+    restart: unless-stopped
+
   backend:
     build:
       context: ./backend
@@ -61,9 +68,15 @@ services:
 
       # CORS
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS}
+
+      # YouTube Transcript Proxy (Tor)
+      - YOUTUBE_PROXY_HTTP=socks5://tor:9050
+      - YOUTUBE_PROXY_HTTPS=socks5://tor:9050
     depends_on:
       db:
         condition: service_healthy
+      tor:
+        condition: service_started
     networks:
       - cssite_network
     restart: unless-stopped
