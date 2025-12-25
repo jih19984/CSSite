@@ -55,7 +55,9 @@ MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
+    # CSRF 미들웨어는 DRF API에 적용되지 않음 (세션 인증 사용 시에만 필요)
+    # JWT 인증을 사용하므로 CSRF 검증 비활성화
+    # 'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
@@ -181,12 +183,6 @@ CORS_ALLOWED_ORIGINS = os.getenv(
 ).split(',')
 
 CORS_ALLOW_CREDENTIALS = True
-
-# CSRF Settings
-CSRF_TRUSTED_ORIGINS = [
-    origin.replace('http://', 'http://').replace('https://', 'https://')
-    for origin in CORS_ALLOWED_ORIGINS
-]
 
 
 # Google OAuth Settings
