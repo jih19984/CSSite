@@ -4,8 +4,8 @@ FROM node:18-alpine as build
 WORKDIR /app
 
 # 의존성 설치
-COPY package*.json ./
-RUN npm install --production=false
+COPY package.json package-lock.json ./
+RUN npm ci || npm install
 
 # 소스 코드 복사 및 빌드
 COPY . .
