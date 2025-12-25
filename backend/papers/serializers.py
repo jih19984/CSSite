@@ -28,6 +28,8 @@ class PaperListSerializer(serializers.ModelSerializer):
     category = serializers.CharField(source='category.code', read_only=True)
     topics = serializers.StringRelatedField(many=True, read_only=True)
 
+    review_count = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = Paper
         fields = [
@@ -38,6 +40,7 @@ class PaperListSerializer(serializers.ModelSerializer):
             'published_at',
             'category',
             'topics',
+            'review_count',
         ]
 
 
