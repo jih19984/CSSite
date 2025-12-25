@@ -21,6 +21,9 @@ services:
   tor:
     image: dperson/torproxy
     container_name: cssite_tor_proxy
+    environment:
+      - TOR_NewCircuitPeriod=60
+      - TOR_MaxCircuitDirtiness=600
     networks:
       - cssite_network
     restart: unless-stopped

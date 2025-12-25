@@ -54,7 +54,7 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
         from django.db.models import Count
         queryset = Paper.objects.select_related('category').prefetch_related('topics').annotate(
             review_count=Count('paper_reviews')
-        )
+        ).order_by('-published_at')
 
         # 카테고리 필터링
         category = self.request.query_params.get('category', None)
@@ -525,8 +525,8 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
                 recommended_papers = recommend_similar_papers(
                     paper=paper,
                     limit=limit,
-                    category_filter=category_filter,
-                    topic_filter=topic_filter
+                    category_filter=False,
+                    topic_filter=False
                 )
                 
                 serializer = RecommendedPaperSerializer(recommended_papers, many=True)
