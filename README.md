@@ -1,5 +1,13 @@
 # CSSite 프로젝트
 
+> 📚 논문 추천 시스템 - YouTube 영상 및 PDF 분석 기반 학술 논문 추천 서비스
+
+## 📖 문서
+- [배포 가이드](DEPLOYMENT.md) - Docker를 이용한 프로덕션 배포
+- [개발 환경 설정](#개발-환경-설정)
+
+---
+
 ## 2025-12-24 업데이트 요약 (브랜치: `frontend_backend/fix/recommendation-papers`)
 
 ### 🎨 프론트엔드 변경 사항

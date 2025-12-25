@@ -30,3 +30,6 @@ PyPDF2==3.0.1
 # YouTube Processing
 youtube-transcript-api==1.2.3
 
+# Production Server
+gunicorn==21.2.0
+
