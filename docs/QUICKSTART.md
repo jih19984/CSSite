@@ -31,7 +31,7 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 
 ```bash
 # 프로덕션 환경 시작
-docker-compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml up -d --build
 ```
 
 ### 3. 초기 설정
@@ -98,7 +98,7 @@ chmod +x scripts/deploy.sh
 또는 수동으로:
 
 ```bash
-docker-compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml up -d --build
 docker exec -it cssite_backend_prod python manage.py createsuperuser
 ```
 
@@ -114,7 +114,7 @@ chmod +x scripts/init-ssl.sh
 ./scripts/init-ssl.sh your-domain.com your-email@example.com
 
 # HTTPS 버전으로 재시작
-docker-compose -f docker-compose.prod.ssl.yml up -d
+docker compose -f docker-compose.prod.ssl.yml up -d
 ```
 
 ---
@@ -123,13 +123,13 @@ docker-compose -f docker-compose.prod.ssl.yml up -d
 
 ```bash
 # 로그 보기
-docker-compose -f docker-compose.prod.yml logs -f
+docker compose -f docker-compose.prod.yml logs -f
 
 # 재시작
-docker-compose -f docker-compose.prod.yml restart
+docker compose -f docker-compose.prod.yml restart
 
 # 중지
-docker-compose -f docker-compose.prod.yml down
+docker compose -f docker-compose.prod.yml down
 
 # DB 백업
 docker exec cssite_postgres_prod pg_dump -U postgres cssite > backup.sql
@@ -144,8 +144,8 @@ docker exec cssite_postgres_prod pg_dump -U postgres cssite > backup.sql
 
 ### "502 Bad Gateway" 에러
 ```bash
-docker-compose -f docker-compose.prod.yml logs backend
-docker-compose -f docker-compose.prod.yml restart backend
+docker compose -f docker-compose.prod.yml logs backend
+docker compose -f docker-compose.prod.yml restart backend
 ```
 
 ### CORS 에러

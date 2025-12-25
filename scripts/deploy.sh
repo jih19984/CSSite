@@ -34,11 +34,11 @@ docker exec cssite_postgres_prod pg_dump -U postgres cssite > "backups/$BACKUP_F
 
 # Docker 이미지 빌드
 echo -e "${YELLOW}🔨 Building Docker images...${NC}"
-docker-compose -f docker-compose.prod.yml build
+docker compose -f docker-compose.prod.yml build
 
 # 컨테이너 재시작
 echo -e "${YELLOW}🔄 Restarting containers...${NC}"
-docker-compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml up -d
 
 # 마이그레이션 실행
 echo -e "${YELLOW}📊 Running database migrations...${NC}"
@@ -57,7 +57,7 @@ if curl -f http://localhost/api/ > /dev/null 2>&1; then
     echo -e "${GREEN}✅ Backend is healthy${NC}"
 else
     echo -e "${RED}❌ Backend health check failed${NC}"
-    echo "Check logs: docker-compose -f docker-compose.prod.yml logs backend"
+    echo "Check logs: docker compose -f docker-compose.prod.yml logs backend"
 fi
 
 # Frontend 체크
@@ -65,7 +65,7 @@ if curl -f http://localhost/ > /dev/null 2>&1; then
     echo -e "${GREEN}✅ Frontend is healthy${NC}"
 else
     echo -e "${RED}❌ Frontend health check failed${NC}"
-    echo "Check logs: docker-compose -f docker-compose.prod.yml logs frontend"
+    echo "Check logs: docker compose -f docker-compose.prod.yml logs frontend"
 fi
 
 # 오래된 이미지 정리
@@ -75,8 +75,8 @@ docker image prune -f
 echo -e "${GREEN}🎉 Deployment completed successfully!${NC}"
 echo ""
 echo "📊 Container status:"
-docker-compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml ps
 
 echo ""
-echo "📝 View logs: docker-compose -f docker-compose.prod.yml logs -f"
-echo "🔄 Rollback: docker-compose -f docker-compose.prod.yml down && git checkout <previous-commit>"
+echo "📝 View logs: docker compose -f docker-compose.prod.yml logs -f"
+echo "🔄 Rollback: docker compose -f docker-compose.prod.yml down && git checkout <previous-commit>"
