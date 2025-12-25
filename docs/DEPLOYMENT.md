@@ -12,8 +12,7 @@
 ## 🔧 사전 준비
 
 ### 1. 필수 소프트웨어 설치
-- Docker (v20.10+)
-- Docker Compose (v2.0+)
+- Docker (v20.10+) - Docker Compose V2 포함
 
 ### 2. 환경 변수 설정
 
@@ -52,13 +51,13 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 
 ```bash
 # 프로덕션 컨테이너 빌드
-docker-compose -f docker-compose.prod.yml build
+docker compose -f docker-compose.prod.yml build
 
 # 컨테이너 실행
-docker-compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml up -d
 
 # 로그 확인
-docker-compose -f docker-compose.prod.yml logs -f
+docker compose -f docker-compose.prod.yml logs -f
 ```
 
 ### 2. 초기 데이터 설정
@@ -81,10 +80,10 @@ docker exec -it cssite_backend_prod python manage.py loaddata /fixtures/your-fix
 
 ```bash
 # 컨테이너 중지
-docker-compose -f docker-compose.prod.yml down
+docker compose -f docker-compose.prod.yml down
 
 # 볼륨까지 완전 삭제 (주의!)
-docker-compose -f docker-compose.prod.yml down -v
+docker compose -f docker-compose.prod.yml down -v
 ```
 
 ---
@@ -109,12 +108,9 @@ ssh root@your-server-ip
 # 시스템 업데이트
 apt update && apt upgrade -y
 
-# Docker 설치
+# Docker 설치 (Compose V2 포함)
 curl -fsSL https://get.docker.com -o get-docker.sh
 sh get-docker.sh
-
-# Docker Compose 설치
-apt install docker-compose-plugin -y
 
 # Git 설치
 apt install git -y
@@ -132,7 +128,7 @@ cp .env.example .env
 nano .env  # 실제 값으로 변경
 
 # 빌드 및 실행
-docker-compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml up -d --build
 
 # 초기 마이그레이션 및 슈퍼유저 생성
 docker exec -it cssite_backend_prod python manage.py migrate
@@ -258,13 +254,13 @@ databases:
 ### 컨테이너 관리
 ```bash
 # 전체 로그 보기
-docker-compose -f docker-compose.prod.yml logs -f
+docker compose -f docker-compose.prod.yml logs -f
 
 # 특정 서비스 로그
-docker-compose -f docker-compose.prod.yml logs -f backend
+docker compose -f docker-compose.prod.yml logs -f backend
 
 # 컨테이너 재시작
-docker-compose -f docker-compose.prod.yml restart
+docker compose -f docker-compose.prod.yml restart
 
 # 컨테이너 내부 접속
 docker exec -it cssite_backend_prod bash
@@ -305,10 +301,10 @@ cat backup.sql | docker exec -i cssite_postgres_prod psql -U postgres cssite
 **해결:**
 ```bash
 # Backend 로그 확인
-docker-compose -f docker-compose.prod.yml logs backend
+docker compose -f docker-compose.prod.yml logs backend
 
 # 재시작
-docker-compose -f docker-compose.prod.yml restart backend
+docker compose -f docker-compose.prod.yml restart backend
 ```
 
 ### 2. CORS 에러
@@ -345,7 +341,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 **해결:**
 ```bash
 docker exec -it cssite_backend_prod python manage.py collectstatic --noinput
-docker-compose -f docker-compose.prod.yml restart backend
+docker compose -f docker-compose.prod.yml restart backend
 ```
 
 ### 5. 메모리 부족 (OOM)
@@ -395,7 +391,7 @@ cd /var/www/cssite
 git pull origin master
 
 # 재빌드 및 재시작
-docker-compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml up -d --build
 
 # 마이그레이션 실행
 docker exec -it cssite_backend_prod python manage.py migrate
@@ -404,11 +400,11 @@ docker exec -it cssite_backend_prod python manage.py migrate
 ### 무중단 배포 (Blue-Green)
 ```bash
 # 새 버전 빌드
-docker-compose -f docker-compose.prod.yml build
+docker compose -f docker-compose.prod.yml build
 
 # 순차적 재시작 (downtime 최소화)
-docker-compose -f docker-compose.prod.yml up -d --no-deps --build backend
-docker-compose -f docker-compose.prod.yml up -d --no-deps --build frontend
+docker compose -f docker-compose.prod.yml up -d --no-deps --build backend
+docker compose -f docker-compose.prod.yml up -d --no-deps --build frontend
 ```
 
 ---
@@ -434,5 +430,5 @@ docker-compose -f docker-compose.prod.yml up -d --no-deps --build frontend
 
 문제가 발생하면 로그를 먼저 확인하세요!
 ```bash
-docker-compose -f docker-compose.prod.yml logs -f
+docker compose -f docker-compose.prod.yml logs -f
 ```

@@ -14,7 +14,7 @@ echo "🏥 Running health checks..."
 # 컨테이너 상태 체크
 echo ""
 echo "📦 Container Status:"
-docker-compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml ps
 
 # Database 체크
 echo ""
@@ -34,7 +34,7 @@ if [ "$BACKEND_STATUS" -eq 200 ] || [ "$BACKEND_STATUS" -eq 404 ]; then
     echo -e "${GREEN}✅ Backend is responding (HTTP $BACKEND_STATUS)${NC}"
 else
     echo -e "${RED}❌ Backend is not responding (HTTP $BACKEND_STATUS)${NC}"
-    docker-compose -f docker-compose.prod.yml logs --tail=20 backend
+    docker compose -f docker-compose.prod.yml logs --tail=20 backend
     exit 1
 fi
 
@@ -46,7 +46,7 @@ if [ "$FRONTEND_STATUS" -eq 200 ]; then
     echo -e "${GREEN}✅ Frontend is responding (HTTP $FRONTEND_STATUS)${NC}"
 else
     echo -e "${RED}❌ Frontend is not responding (HTTP $FRONTEND_STATUS)${NC}"
-    docker-compose -f docker-compose.prod.yml logs --tail=20 frontend
+    docker compose -f docker-compose.prod.yml logs --tail=20 frontend
     exit 1
 fi
 
