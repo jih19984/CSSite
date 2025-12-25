@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 # Webshare API URL (환경변수에서 가져오거나 기본값 사용)
 WEBSHARE_API_URL = os.getenv(
     "WEBSHARE_PROXY_LIST_URL",
-    "https://proxy.webshare.io/api/v2/proxy/list/download/suznebgayaclwpxorcxstvbzlzusatvrepwhqwlk/-/any/sourceip/direct/-/?plan_id=12483221"
+    "https://proxy.webshare.io/api/v2/proxy/list/download/suznebgayaclwpxorcxstvbzlzusatvrepwhqwlk/-/any/sourceip/ip/-/?plan_id=12483355"
 )
 
 # Fallback: 하드코딩된 프록시 리스트 (API 실패 시 사용, IP whitelist)
