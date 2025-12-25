@@ -25,7 +25,9 @@ services:
     environment:
       - TOR_NewCircuitPeriod=60
       - TOR_MaxCircuitDirtiness=600
+      - CONTROL_PORT=9051  # Enable control port
     expose:
+      - "9050"  # SOCKS5 port
       - "9051"  # Control port
     networks:
       - cssite_network

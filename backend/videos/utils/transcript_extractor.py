@@ -74,25 +74,46 @@ class TranscriptExtractor:
         """
         YouTube 비디오 자막 추출 (프록시 회로 변경하며 재시도)
 
+        전략:
+        - 처음 2번: 서버 IP로 직접 시도 (프록시 없이)
+        - 3번째부터: Tor 프록시 사용 + 회로 갱신
+
         Args:
             youtube_id: YouTube 비디오 ID
             language: 자막 언어 코드
             max_retries: IP 차단 시 최대 재시도 횟수
         """
         last_error = None
+        use_proxy_after_attempt = 2  # 2번 실패 후부터 프록시 사용
 
         for attempt in range(max_retries):
             try:
+                # 프록시 사용 여부 결정
+                use_proxy = attempt >= use_proxy_after_attempt
+
+                if use_proxy and not self.ytt_api.proxies:
+                    # 프록시 활성화 (처음에는 없었지만 이제 추가)
+                    logger.info(f"Attempt {attempt + 1}: Enabling Tor proxy")
+                    proxy_config = GenericProxyConfig(
+                        http_url=self.http_proxy,
+                        https_url=self.https_proxy or self.http_proxy,
+                    )
+                    self.ytt_api = YouTubeTranscriptApi(proxy_config=proxy_config)
+                elif not use_proxy and self.ytt_api.proxies:
+                    # 프록시 비활성화 (다시 직접 연결)
+                    logger.info(f"Attempt {attempt + 1}: Using direct connection (no proxy)")
+                    self.ytt_api = YouTubeTranscriptApi(proxy_config=None)
+
                 logger.info(
-                    "Extracting transcript (attempt %d/%d) | video=%s | language=%s",
+                    "Extracting transcript (attempt %d/%d) | video=%s | language=%s | proxy=%s",
                     attempt + 1,
                     max_retries,
                     youtube_id,
                     language,
+                    "enabled" if use_proxy else "disabled"
                 )
 
-                # fetch 메서드 사용 (프록시는 생성자에서 설정됨)
-                # 언어 코드 변형 포함 (en, en-US 등)
+                # fetch 메서드 사용
                 fetched = self.ytt_api.fetch(
                     youtube_id,
                     languages=[language, "en-US", "en", "ko"],
@@ -113,10 +134,15 @@ class TranscriptExtractor:
                 last_error = e
                 logger.warning(f"Request blocked on attempt {attempt + 1}/{max_retries}")
 
-                # 마지막 시도가 아니면 Tor 회로 갱신 후 재시도
+                # 마지막 시도가 아니면 재시도
                 if attempt < max_retries - 1:
-                    logger.info("Renewing Tor circuit and retrying...")
-                    self._renew_tor_circuit()
+                    if attempt >= use_proxy_after_attempt:
+                        # Tor 사용 중이면 회로 갱신
+                        logger.info("Renewing Tor circuit and retrying...")
+                        self._renew_tor_circuit()
+                    else:
+                        # 직접 연결 실패, 다음은 Tor 사용
+                        logger.info(f"Direct connection blocked, will try with Tor proxy on attempt {attempt + 2}")
                     continue
                 else:
                     logger.error("Max retries reached, request still blocked")
