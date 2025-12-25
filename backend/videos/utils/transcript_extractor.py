@@ -4,6 +4,7 @@ youtube-transcript-api 최신 API(fetch / list) 기준
 """
 
 import logging
+import os
 from youtube_transcript_api import YouTubeTranscriptApi
 from youtube_transcript_api._errors import (
     TranscriptsDisabled,
@@ -18,7 +19,21 @@ class TranscriptExtractor:
     """YouTube 자막 추출기"""
 
     def __init__(self):
-        self.ytt_api = YouTubeTranscriptApi()
+        # 프록시 설정 (환경 변수에서 가져오기)
+        proxies = {}
+        http_proxy = os.getenv("YOUTUBE_PROXY_HTTP")
+        https_proxy = os.getenv("YOUTUBE_PROXY_HTTPS")
+
+        if http_proxy:
+            proxies["http"] = http_proxy
+            logger.info("YouTube HTTP proxy configured: %s", http_proxy)
+        if https_proxy:
+            proxies["https"] = https_proxy
+            logger.info("YouTube HTTPS proxy configured: %s", https_proxy)
+
+        # 프록시가 설정되어 있으면 사용, 없으면 None
+        self.proxies = proxies if proxies else None
+        self.ytt_api = YouTubeTranscriptApi(proxies=self.proxies)
 
     def extract(self, youtube_id: str, language: str = "en"):
         """
