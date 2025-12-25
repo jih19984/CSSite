@@ -25,6 +25,8 @@ services:
     environment:
       - TOR_NewCircuitPeriod=60
       - TOR_MaxCircuitDirtiness=600
+    expose:
+      - "9051"  # Control port
     networks:
       - cssite_network
     restart: unless-stopped

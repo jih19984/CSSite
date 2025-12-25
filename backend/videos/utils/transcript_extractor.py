@@ -41,13 +41,33 @@ class TranscriptExtractor:
     def _renew_tor_circuit(self):
         """Tor 회로를 강제로 새로 생성"""
         try:
+            import socket
             # Tor control port에 NEWNYM 신호 보내기
-            # Privoxy를 통한 간접적인 방법: 짧은 대기 시간으로 자동 갱신 유도
-            logger.info("Waiting for Tor circuit renewal...")
-            time.sleep(3)  # Tor의 NewCircuitPeriod 설정에 맞춰 대기
+            logger.info("Sending NEWNYM signal to Tor...")
+
+            # Tor control port 연결 (기본: 9051)
+            tor_host = os.getenv("TOR_CONTROL_HOST", "tor")
+            tor_port = int(os.getenv("TOR_CONTROL_PORT", "9051"))
+
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.connect((tor_host, tor_port))
+                s.send(b"AUTHENTICATE\r\n")
+                response = s.recv(1024)
+                logger.debug(f"Auth response: {response}")
+
+                s.send(b"SIGNAL NEWNYM\r\n")
+                response = s.recv(1024)
+                logger.info(f"NEWNYM response: {response}")
+
+            # 새 회로가 설정될 때까지 대기
+            time.sleep(5)
+            logger.info("Tor circuit renewed successfully")
             return True
         except Exception as e:
-            logger.warning(f"Failed to renew Tor circuit: {e}")
+            logger.warning(f"Failed to renew Tor circuit via control port: {e}")
+            # Fallback: 단순 대기
+            logger.info("Falling back to simple wait...")
+            time.sleep(5)
             return False
 
     def extract(self, youtube_id: str, language: str = "en", max_retries: int = 10):
