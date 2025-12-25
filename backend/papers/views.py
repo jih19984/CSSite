@@ -35,7 +35,7 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['category', 'topics']
     search_fields = ['title', 'authors', 'summary']
-    ordering_fields = ['published_at', 'created_at']
+    ordering_fields = ['published_at', 'created_at', 'review_count']
     ordering = ['-published_at']
 
     def get_serializer_class(self):
@@ -46,11 +46,15 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         """
-        쿼리셋 필터링
+        쿼리셋 필터링 및 어노테이션
         - category: 카테고리 코드로 필터링 (예: cs.AI)
         - topic: 토픽 이름으로 필터링 (예: Transformer)
+        - review_count: 리뷰 개수로 정렬 가능하도록 어노테이트
         """
-        queryset = Paper.objects.select_related('category').prefetch_related('topics')
+        from django.db.models import Count
+        queryset = Paper.objects.select_related('category').prefetch_related('topics').annotate(
+            review_count=Count('paper_reviews')
+        )
 
         # 카테고리 필터링
         category = self.request.query_params.get('category', None)
