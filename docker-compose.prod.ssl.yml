@@ -19,20 +19,6 @@ services:
       - cssite_network
     restart: unless-stopped
 
-  tor:
-    image: dperson/torproxy
-    container_name: cssite_tor_proxy
-    environment:
-      - TOR_NewCircuitPeriod=0  # Disable automatic rotation
-      - TOR_MaxCircuitDirtiness=0  # Disable automatic rotation
-      - CONTROL_PORT=9051  # Enable control port
-    expose:
-      - "9050"  # SOCKS5 port
-      - "9051"  # Control port
-    networks:
-      - cssite_network
-    restart: unless-stopped
-
   backend:
     build:
       context: ./backend
@@ -63,12 +49,10 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - GMS_KEY=${GMS_KEY}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS}
-      - YOUTUBE_PROXY_SOCKS5=socks5://tor:9050
+      - YOUTUBE_PROXY_HTTP=${YOUTUBE_PROXY_HTTP}
     depends_on:
       db:
         condition: service_healthy
-      tor:
-        condition: service_started
     networks:
       - cssite_network
     restart: unless-stopped
