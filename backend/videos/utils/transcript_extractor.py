@@ -52,13 +52,19 @@ def _load_proxies_from_webshare():
         list: 프록시 URL 리스트 (형식: http://host:port)
     """
     try:
-        logger.info(f"Fetching proxy list from Webshare API...")
+        logger.info(f"Fetching proxy list from Webshare API: {WEBSHARE_API_URL}")
         response = requests.get(WEBSHARE_API_URL, timeout=10)
         response.raise_for_status()
 
+        logger.info(f"Webshare API response status: {response.status_code}")
+        logger.info(f"Webshare API response length: {len(response.text)} chars")
+
         # 응답 파싱 (형식: host:port)
         proxies = []
-        for line in response.text.strip().split('\n'):
+        raw_lines = response.text.strip().split('\n')
+        logger.info(f"Raw response lines count: {len(raw_lines)}")
+
+        for idx, line in enumerate(raw_lines):
             line = line.strip()
             if not line:
                 continue
@@ -69,12 +75,17 @@ def _load_proxies_from_webshare():
                 host, port = parts
                 proxy_url = f"http://{host}:{port}"
                 proxies.append(proxy_url)
+                logger.debug(f"Parsed proxy #{idx+1}: {proxy_url}")
+            else:
+                logger.warning(f"Invalid proxy format on line {idx+1}: {line}")
 
         if proxies:
             logger.info(f"Successfully loaded {len(proxies)} proxies from Webshare API")
+            logger.info(f"First 3 proxies: {proxies[:3]}")
             return proxies
         else:
             logger.warning("No proxies found in Webshare API response")
+            logger.warning(f"Raw response preview: {response.text[:200]}")
             return FALLBACK_PROXIES
 
     except Exception as e:
