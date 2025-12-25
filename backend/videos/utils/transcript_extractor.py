@@ -1,11 +1,12 @@
 """
 YouTube 자막 추출 유틸리티
-youtube-transcript-api 최신 API(fetch / list) 기준
+youtube-transcript-api 1.2.3 버전 기준
 """
 
 import logging
 import os
 from youtube_transcript_api import YouTubeTranscriptApi
+from youtube_transcript_api.proxies import GenericProxyConfig
 from youtube_transcript_api._errors import (
     TranscriptsDisabled,
     NoTranscriptFound,
@@ -20,20 +21,19 @@ class TranscriptExtractor:
 
     def __init__(self):
         # 프록시 설정 (환경 변수에서 가져오기)
-        proxies = {}
         http_proxy = os.getenv("YOUTUBE_PROXY_HTTP")
         https_proxy = os.getenv("YOUTUBE_PROXY_HTTPS")
 
-        if http_proxy:
-            proxies["http"] = http_proxy
-            logger.info("YouTube HTTP proxy configured: %s", http_proxy)
-        if https_proxy:
-            proxies["https"] = https_proxy
-            logger.info("YouTube HTTPS proxy configured: %s", https_proxy)
+        proxy_config = None
+        if http_proxy or https_proxy:
+            proxy_config = GenericProxyConfig(
+                http_url=http_proxy,
+                https_url=https_proxy or http_proxy,
+            )
+            logger.info("YouTube proxy configured: http=%s, https=%s", http_proxy, https_proxy or http_proxy)
 
-        # 프록시가 설정되어 있으면 사용, 없으면 None
-        self.proxies = proxies if proxies else None
-        self.ytt_api = YouTubeTranscriptApi()
+        # YouTubeTranscriptApi 인스턴스 생성
+        self.ytt_api = YouTubeTranscriptApi(proxy_config=proxy_config)
 
     def extract(self, youtube_id: str, language: str = "en"):
         """
@@ -46,11 +46,10 @@ class TranscriptExtractor:
                 language,
             )
 
-            # 1️⃣ 가장 간단한 방식: fetch + languages
+            # fetch 메서드 사용 (프록시는 생성자에서 설정됨)
             fetched = self.ytt_api.fetch(
                 youtube_id,
                 languages=[language, "ko", "en"],
-                proxies=self.proxies,
             )
 
             # FetchedTranscript → raw data
@@ -76,7 +75,7 @@ class TranscriptExtractor:
         사용 가능한 자막 언어 목록 반환
         """
         try:
-            transcript_list = self.ytt_api.list(youtube_id, proxies=self.proxies)
+            transcript_list = self.ytt_api.list(youtube_id)
             result = []
 
             for transcript in transcript_list:
