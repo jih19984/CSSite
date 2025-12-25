@@ -110,7 +110,7 @@ class DocumentSummaryGenerator:
 
         # 텍스트가 너무 길면 앞부분만 사용 (GMS API 요청 크기 제한)
         # GPT-5-nano는 400k 토큰 컨텍스트를 지원하지만 HTTP 프록시 제한이 있음
-        max_text_length = 100000  # 약 25000 토큰 (GMS HTTP 프록시 제한 고려)
+        max_text_length = 50000  # 약 12500 토큰 (GMS HTTP 프록시 제한 고려)
         if len(text) > max_text_length:
             logger.warning(f"Text too long ({len(text)} chars), truncating to {max_text_length}")
             text = text[:max_text_length] + "\n\n... [문서가 너무 길어 일부만 표시됩니다]"
