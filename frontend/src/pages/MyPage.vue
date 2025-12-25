@@ -1,77 +1,96 @@
 <template>
   <div class="mypage-container">
-    <h1>마이페이지</h1>
+    <header class="page-header" data-aos="fade-down">
+      <h1 class="page-title gradient-text">마이페이지</h1>
+    </header>
     
     <!-- User Profile Section -->
-    <div class="user-info" v-if="user">
-      <img :src="user.picture || 'https://via.placeholder.com/80'" alt="Profile" class="profile-img">
-      <div class="info-text">
-        <h2>{{ user.name || '사용자' }}</h2>
-        <p>{{ user.email }}</p>
+    <div class="profile-section" v-if="user" data-aos="fade-up">
+      <div class="profile-card">
+        <div class="profile-main">
+          <img :src="user.picture || 'https://via.placeholder.com/80'" alt="Profile" class="profile-img">
+          <div class="info-text">
+            <h2>{{ user.name || '사용자' }}</h2>
+            <p>{{ user.email }}</p>
+          </div>
+        </div>
+        <button @click="handleLogout" class="logout-btn">
+          <span>로그아웃</span>
+        </button>
       </div>
-      <button @click="handleLogout" class="logout-btn">로그아웃</button>
     </div>
-    <div v-else class="loading">
-      <p>사용자 정보를 불러오는 중...</p>
+    
+    <div v-else class="state-container">
+      <div class="spinner"></div>
+      <p>사용자 정보를 불러오는 중입니다...</p>
     </div>
 
     <!-- Tabs Navigation -->
-    <div class="tabs-nav">
-      <button 
-        v-for="tab in tabs" 
-        :key="tab.id"
-        :class="['tab-btn', { active: currentTab === tab.id }]"
-        @click="currentTab = tab.id"
-      >
-        {{ tab.label }}
-      </button>
+    <div class="tabs-nav-wrapper" data-aos="fade-up" data-aos-delay="100">
+      <div class="tabs-nav">
+        <button 
+          v-for="tab in tabs" 
+          :key="tab.id"
+          :class="['tab-btn', { active: currentTab === tab.id }]"
+          @click="currentTab = tab.id"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
     </div>
 
     <!-- Tab Content -->
-    <div class="tab-content">
-      
-
-
-      <!-- 2. Bookmarks Tab -->
+    <div class="tab-content" data-aos="fade-up" data-aos-delay="200">
+      <!-- Bookmarks Tab -->
       <div v-if="currentTab === 'bookmarks'" class="tab-pane">
-        <div v-if="bookmarks.length > 0" class="paper-list">
+        <div v-if="bookmarks.length > 0" class="list-grid">
           <div 
             v-for="paper in bookmarks" 
             :key="paper.id" 
-            class="paper-card"
+            class="premium-list-item"
             @click="$router.push(`/paper/${paper.id}`)"
           >
-            <h3>{{ paper.title }}</h3>
-            <p class="paper-authors">{{ paper.authors }}</p>
-            <div class="paper-tags">
-               <span class="tag">{{ paper.category.name }}</span>
-               <span class="date">{{ formatDate(paper.published_at) }}</span>
+            <div class="item-header">
+              <span class="category-badge">{{ paper.category.code || paper.category }}</span>
+              <span class="item-date">{{ formatDate(paper.published_at) }}</span>
+            </div>
+            <h3 class="item-title">{{ paper.title }}</h3>
+            <p class="item-authors">{{ paper.authors }}</p>
+            <div class="item-footer">
+              <span class="detail-link">상세보기 →</span>
             </div>
           </div>
         </div>
-        <p v-else class="empty-state">북마크한 논문이 없습니다.</p>
+        <div v-else class="empty-state">
+          <p>북마크한 논문이 없습니다.</p>
+          <button @click="$router.push('/')" class="explore-btn">논문 탐색하기</button>
+        </div>
       </div>
 
-      <!-- 3. My Reviews Tab -->
+      <!-- My Reviews Tab -->
       <div v-if="currentTab === 'reviews'" class="tab-pane">
-        <div v-if="myReviews.length > 0" class="review-list">
+        <div v-if="myReviews.length > 0" class="list-grid">
           <div 
             v-for="review in myReviews" 
             :key="review.id" 
-            class="review-card"
-             @click="goToPaper(review)"
+            class="premium-list-item review-item"
+            @click="goToPaper(review)"
            >
-            <h3>{{ review.paper.title }}</h3>
-            <div class="review-meta">
-              <span class="rating">★ {{ review.rating }}</span>
-              <span class="date">{{ formatDate(review.created_at) }}</span>
+            <div class="item-header">
+              <div class="rating-badge small">★ {{ review.rating }}</div>
+              <span class="item-date">{{ formatDate(review.created_at) }}</span>
             </div>
-            <p class="review-content">{{ review.content }}</p>
+            <h3 class="item-title">{{ review.paper.title }}</h3>
+            <p class="item-content">{{ review.content }}</p>
+            <div class="item-footer">
+              <span class="detail-link">논문으로 이동 →</span>
+            </div>
           </div>
         </div>
-        <p v-else class="empty-state">작성한 코멘트가 없습니다.</p>
+        <div v-else class="empty-state">
+          <p>작성한 코멘트가 없습니다.</p>
+        </div>
       </div>
-
     </div>
   </div>
 </template>
@@ -82,6 +101,8 @@ import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import * as authService from '@/services/authService'
 import * as paperService from '@/services/paperService'
+import AOS from 'aos'
+import 'aos/dist/aos.css'
 
 const router = useRouter()
 const { user, logoutUser } = useAuth()
@@ -92,48 +113,48 @@ const tabs = [
 ]
 const currentTab = ref('bookmarks')
 
-
 const bookmarks = ref([])
 const myReviews = ref([])
+
+onMounted(() => {
+  AOS.init({ duration: 800 })
+})
 
 const handleLogout = async () => {
   await logoutUser()
   router.push('/')
 }
 
-const formatDate = (date) => new Date(date).toLocaleDateString()
+const formatDate = (date) => {
+    if (!date) return ''
+    return new Date(date).toLocaleDateString('ko-KR', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+    })
+}
 
 const goToPaper = (review) => {
-  console.log("Navigating to paper w/ review:", review);
   if (review.paper && review.paper.id) {
     router.push(`/paper/${review.paper.id}`);
   } else if (review.paper_id) {
-    // Fallback for flat structure
     router.push(`/paper/${review.paper_id}`);
-  } else {
-    console.error("Paper ID missing in review object", review);
-    alert("논문 정보를 찾을 수 없습니다.");
   }
 }
 
 const fetchData = async () => {
   try {
-    // Parallel fetch for efficiency
     const [bookData, revData] = await Promise.all([
       paperService.getBookmarkedPapers(),
       authService.getMyReviews()
     ])
-    bookmarks.value = bookData
-    myReviews.value = revData
-    console.log('Bookmarks Data:', bookData) // Debugging
-    console.log('My Reviews Data:', revData) // Debugging
     
-    // Handle pagination (if API returns { count, results })
     if (bookData && bookData.results) {
         bookmarks.value = bookData.results
     } else {
-        bookmarks.value = bookData
+        bookmarks.value = bookData || []
     }
+    myReviews.value = revData || []
   } catch (e) {
     console.error("Failed to fetch mypage data", e)
   }
@@ -156,197 +177,266 @@ onMounted(async () => {
 
 <style scoped>
 .mypage-container {
-  padding: 2rem;
-  max-width: 800px;
+  max-width: 1200px;
   margin: 0 auto;
+  padding: 3rem 1rem;
+  width: 100%;
 }
 
-.user-info {
+.page-header {
+  text-align: center;
+  margin-bottom: 4rem;
+}
+
+.gradient-text {
+  background: linear-gradient(45deg, #2c3e50, #3a7bd5);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 800;
+  font-size: 3rem;
+  letter-spacing: -2px;
+  margin-bottom: 1rem;
+}
+
+.page-subtitle {
+  color: #64748b;
+  font-size: 1.1rem;
+}
+
+.profile-section {
+  margin-bottom: 4rem;
+}
+
+.profile-card {
+  background: #ffffff;
+  padding: 2.5rem;
+  border-radius: 24px;
+  border: 1px solid #f1f5f9;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2rem;
+}
+
+.profile-main {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
-  margin-top: 2rem;
-  margin-bottom: 2rem;
-  padding: 2rem;
-  background: #f8f9fa;
-  border-radius: 12px;
+  gap: 2rem;
 }
 
 .profile-img {
-  width: 80px;
-  height: 80px;
+  width: 100px;
+  height: 100px;
   border-radius: 50%;
+  border: 4px solid #f8fafc;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   object-fit: cover;
 }
 
-.info-text {
-  flex: 1;
-}
-
 .info-text h2 {
-  margin: 0 0 0.5rem 0;
-  font-size: 1.5rem;
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #1e293b;
+  margin-bottom: 0.5rem;
 }
 
 .info-text p {
-  margin: 0;
-  color: #6c757d;
+  color: #64748b;
+  font-size: 1.1rem;
 }
 
 .logout-btn {
-  padding: 0.6rem 1.2rem;
-  background: white;
-  border: 1px solid #dc3545;
-  color: #dc3545;
-  border-radius: 6px;
+  padding: 0.8rem 1.5rem;
+  background: #fff;
+  border: 1px solid #fee2e2;
+  color: #ef4444;
+  border-radius: 12px;
+  font-weight: 700;
   cursor: pointer;
-  font-weight: 600;
-  transition: all 0.2s;
+  transition: all 0.3s ease;
 }
 
 .logout-btn:hover {
-  background: #dc3545;
-  color: white;
+  background: #fef2f2;
+  border-color: #fecaca;
+  transform: translateY(-2px);
 }
 
-/* Tabs */
+.tabs-nav-wrapper {
+  margin-bottom: 3rem;
+  display: flex;
+  justify-content: center;
+}
+
 .tabs-nav {
   display: flex;
-  gap: 1rem;
-  border-bottom: 2px solid #e9ecef;
-  margin-bottom: 2rem;
+  background: #f1f5f9;
+  padding: 0.4rem;
+  border-radius: 14px;
+  gap: 0.4rem;
 }
 
 .tab-btn {
-  background: none;
+  padding: 0.8rem 2rem;
   border: none;
-  padding: 1rem 0.5rem;
-  font-size: 1.1rem;
-  color: #868e96;
+  background: none;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #64748b;
   cursor: pointer;
-  font-weight: 600;
-  position: relative;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .tab-btn.active {
-  color: #212529;
+  background: #ffffff;
+  color: #1e293b;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 }
 
-.tab-btn.active::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 0;
-  width: 100%;
-  height: 2px;
-  background: #42b883;
+.list-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  gap: 2rem;
 }
 
-/* Lists */
-.list-item, .paper-card, .review-card {
-  background: white;
-  border: 1px solid #e9ecef;
-  padding: 1.2rem;
-  border-radius: 8px;
-  margin-bottom: 1rem;
+.premium-list-item {
+  background: #ffffff;
+  padding: 2rem;
+  border-radius: 20px;
+  border: 1px solid #f1f5f9;
   cursor: pointer;
-  transition: transform 0.2s;
-}
-
-.list-item:hover, .paper-card:hover, .review-card:hover {
-  transform: translateY(-2px);
-  border-color: #adb5bd;
-}
-
-.empty-state {
-  text-align: center;
-  color: #adb5bd;
-  padding: 3rem;
-  background: #f8f9fa;
-  border-radius: 8px;
-}
-
-/* Paper Card Styles */
-.paper-card h3 {
-  margin: 0 0 0.5rem 0;
-  font-size: 1.2rem;
-}
-
-.paper-authors {
-  color: #6c757d;
-  font-size: 0.9rem;
-  margin-bottom: 0.5rem;
-}
-
-.paper-tags {
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
-  gap: 0.5rem;
-  font-size: 0.8rem;
-  color: #868e96;
+  flex-direction: column;
+  height: 100%;
 }
 
-.tag {
-  background: #e6f4ea;
-  color: #1e7e34;
-  padding: 0.1rem 0.4rem;
-  border-radius: 4px;
+.premium-list-item:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05);
+  border-color: #3b82f6;
 }
 
-/* Review Card Styles */
-.review-header {
+.item-header {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 0.5rem;
-}
-
-/* Review Card Styles */
-.review-meta {
-  display: flex;
-  gap: 0.8rem;
-  margin-bottom: 0.8rem;
-  font-size: 0.9rem;
   align-items: center;
+  margin-bottom: 1.5rem;
 }
 
-.rating {
-  color: #f08c00;
-  font-weight: 600;
-  background: #fff9db;
-  padding: 0.1rem 0.5rem;
-  border-radius: 4px;
+.category-badge {
+  background: #f0f7ff;
+  color: #1d4ed8;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 
-.review-card h3 {
-  margin: 0 0 0.5rem 0;
-  font-size: 1.2rem;
-  color: #212529;
+.rating-badge.small {
+  background: #fefce8;
+  color: #a16207;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 800;
 }
 
-.review-content {
-  margin: 0;
-  color: #495057;
-  line-height: 1.5;
+.item-date {
+  font-size: 0.85rem;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.item-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #1e293b;
+  margin-bottom: 0.75rem;
+  line-height: 1.4;
+}
+
+.item-authors, .item-content {
+  color: #475569;
   font-size: 0.95rem;
+  line-height: 1.6;
+  margin-bottom: 1.5rem;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-/* Activity Styles */
-.item-header {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 0.5rem;
+.item-footer {
+  margin-top: auto;
+  padding-top: 1.25rem;
+  border-top: 1px solid #f1f5f9;
 }
 
-.type-badge {
-  background: #e7f5ff;
-  color: #1c7ed6;
-  padding: 0.2rem 0.5rem;
-  border-radius: 4px;
-  font-size: 0.85rem;
-  font-weight: 600;
+.detail-link {
+  color: #3a7bd5;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 6rem 2rem;
+  background: #f8fafc;
+  border-radius: 24px;
+  color: #64748b;
+  border: 2px dashed #e2e8f0;
+}
+
+.explore-btn {
+  margin-top: 1.5rem;
+  padding: 0.8rem 1.8rem;
+  background: linear-gradient(45deg, #2c3e50, #3a7bd5);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.explore-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 15px -3px rgba(58, 123, 213, 0.3);
+}
+
+.state-container {
+  text-align: center;
+  padding: 4rem;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #f1f5f9;
+  border-top-color: #3182ce;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 1.5rem;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 768px) {
+  .profile-card {
+    flex-direction: column;
+    text-align: center;
+    padding: 2rem;
+  }
+  .profile-main {
+    flex-direction: column;
+    gap: 1rem;
+  }
 }
 </style>
+

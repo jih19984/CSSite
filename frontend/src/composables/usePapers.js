@@ -20,7 +20,7 @@ export function usePapers() {
       if (data.count) {
         pagination.value = {
           page: params.page || 1,
-          totalPages: Math.ceil(data.count / (params.page_size || 10)),
+          totalPages: Math.ceil(data.count / (params.page_size || 21)),
           totalCount: data.count
         }
       }
