@@ -1,3 +1,24 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:52d3adf1da6398ba4dbaa9ebcc6f18119bd0b0478d12550c6b88dd841d1e7a9e
-size 486
+{
+  "name": "frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "aos": "^2.3.4",
+    "axios": "^1.6.2",
+    "dompurify": "^2.4.3",
+    "katex": "^0.16.27",
+    "marked": "^4.3.0",
+    "vue": "^3.3.11",
+    "vue-router": "^4.2.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^4.5.2",
+    "vite": "^5.0.10"
+  }
+}
