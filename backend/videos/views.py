@@ -101,11 +101,13 @@ class VideoViewSet(viewsets.ModelViewSet):
                 # 비디오 제목 업데이트 (필요시 YouTube API로 가져올 수 있음)
                 # 여기서는 자막에서 추론하거나 그대로 유지
 
-                # 자막 저장
-                VideoTranscript.objects.create(
+                # 자막 저장 (중복 방지)
+                VideoTranscript.objects.update_or_create(
                     video=video,
-                    raw_transcript=transcript_data['text'],
-                    language=transcript_data['language']
+                    defaults={
+                        'raw_transcript': transcript_data['text'],
+                        'language': transcript_data['language']
+                    }
                 )
 
             except Exception as e:

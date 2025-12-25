@@ -47,9 +47,10 @@ class TranscriptExtractor:
             )
 
             # fetch 메서드 사용 (프록시는 생성자에서 설정됨)
+            # 언어 코드 변형 포함 (en, en-US 등)
             fetched = self.ytt_api.fetch(
                 youtube_id,
-                languages=[language, "ko", "en"],
+                languages=[language, "en-US", "en", "ko"],
             )
 
             # FetchedTranscript → raw data
