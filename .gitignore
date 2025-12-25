@@ -473,3 +473,23 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/python,windows,macos,django,visualstudiocode,pycharm,vue,vuejs
+
+### Docker & Deployment ###
+# SSL certificates
+certbot/
+nginx/
+
+# Database backups
+backups/
+*.sql
+
+# Environment files (except examples)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Docker volumes
+postgres_data/
+static_files/
+media_files/
