@@ -35,7 +35,7 @@ class GMSOpenAIClient:
     def chat_completion(
         self,
         messages: List[Dict[str, str]],
-        model: str = "gpt-5-mini",
+        model: str = "gpt-5-nano",
         temperature: float = 0.7,
         max_tokens: int = 50000,
         timeout: int = 180
@@ -45,7 +45,7 @@ class GMSOpenAIClient:
 
         Args:
             messages: 대화 메시지 리스트
-            model: 사용할 모델 (기본: gpt-5-mini, 400k 컨텍스트)
+            model: 사용할 모델 (기본: gpt-5-nano)
             temperature: 창의성 수준 (0.0 ~ 2.0)
             max_tokens: 최대 출력 토큰 수 (기본: 50000)
             timeout: 타임아웃 (초)

@@ -5,6 +5,7 @@ GMS를 통한 OpenAI API를 사용하여 논문을 난이도별로 요약합니�
 """
 
 import logging
+import os
 from config.gms_openai_client import get_gms_openai_client
 
 logger = logging.getLogger(__name__)
@@ -13,7 +14,7 @@ logger = logging.getLogger(__name__)
 class SummaryGenerator:
     """논문 요약 생성기"""
 
-    LEVEL_PROMPTS = {
+    LEVEL_PROMPTS_OLD = {
         'basic': """
 당신은 친절하고 자세한 논문 해설가입니다.
 아래 논문을 **전공자가 아닌 일반인도 깊이 있게 이해할 수 있도록** 아주 상세하게 설명해주세요.
@@ -125,14 +126,37 @@ class SummaryGenerator:
     def __init__(self):
         """GMS OpenAI 클라이언트 초기화"""
         self.client = get_gms_openai_client()
-        self.model = "gpt-5-mini"  # GPT-5 Mini 모델
+        self.model = "gpt-5-nano"  # GPT-5 Nano 모델
+        self.prompts_dir = os.path.join(os.path.dirname(__file__), '..', '..', 'prompts', 'papers')
+
+    def _load_prompt(self, level: str) -> str:
+        """
+        프롬프트 파일 로드
+
+        Args:
+            level: 난이도 (basic, intermediate, advanced)
+
+        Returns:
+            프롬프트 템플릿 문자열
+        """
+        prompt_file = os.path.join(self.prompts_dir, f"{level}.md")
+        try:
+            with open(prompt_file, 'r', encoding='utf-8') as f:
+                return f.read()
+        except FileNotFoundError:
+            logger.error(f"Prompt file not found: {prompt_file}")
+            raise ValueError(f"Prompt file for level '{level}' not found")
+        except Exception as e:
+            logger.error(f"Failed to load prompt file: {str(e)}")
+            raise Exception(f"프롬프트 파일 로드 중 오류가 발생했습니다: {str(e)}")
 
     def generate(self, title: str, summary: str, level: str, full_text: str = None) -> str:
         """
         논문 요약 생성
         """
-        if level not in self.LEVEL_PROMPTS:
-            raise ValueError(f"Invalid level: {level}. Must be one of: basic, intermediate, advanced")
+        valid_levels = ['basic', 'intermediate', 'advanced']
+        if level not in valid_levels:
+            raise ValueError(f"Invalid level: {level}. Must be one of: {', '.join(valid_levels)}")
 
         # full_text가 제공되면 사용, 아니면 abstract 사용
         content = full_text if full_text else summary
@@ -140,13 +164,15 @@ class SummaryGenerator:
         logger.info(f"[Summary Debug] Content length before truncation: {len(content)}")
 
         # full_text가 너무 길면 잘라내기 (토큰 제한 고려)
-        # GPT-5-mini는 400k 컨텍스트를 지원하므로 입력 길이를 대폭 늘림
+        # GPT-5-nano 모델 사용
         max_chars = 1000000  # 약 250000~300000 토큰 (출력 토큰 고려하여 여유있게 설정)
         if len(content) > max_chars:
             logger.warning(f"Content too long ({len(content)} chars), truncating to {max_chars}")
             content = content[:max_chars] + "\n\n[나머지 내용 생략...]"
 
-        prompt = self.LEVEL_PROMPTS[level].format(title=title, summary=content)
+        # Markdown 파일에서 프롬프트 로드
+        prompt_template = self._load_prompt(level)
+        prompt = prompt_template.format(title=title, summary=content)
 
         try:
             logger.info(f"Generating {level} summary for paper: {title[:50]}...")
@@ -165,8 +191,8 @@ class SummaryGenerator:
             generated_summary = self.client.chat_completion(
                 messages=messages,
                 model=self.model,
-                temperature=1.0,  # gpt-5-mini는 temperature=1만 지원
-                max_tokens=50000,  # GPT-5-mini의 큰 컨텍스트 활용하여 더 상세한 출력 (10000 -> 50000)
+                temperature=1.0,  # gpt-5 모델은 temperature=1만 지원
+                max_tokens=50000,  # GPT-5-nano의 큰 컨텍스트 활용하여 더 상세한 출력 (10000 -> 50000)
                 timeout=180  # 긴 생성을 위해 타임아웃 연장
             )
 
