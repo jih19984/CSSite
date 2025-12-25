@@ -22,6 +22,20 @@ services:
   tor:
     image: dperson/torproxy
     container_name: cssite_tor_proxy
+    environment:
+      - TOR_NewCircuitPeriod=60
+      - TOR_MaxCircuitDirtiness=600
+    networks:
+      - cssite_network
+    restart: unless-stopped
+
+  privoxy:
+    image: vimagick/privoxy
+    container_name: cssite_privoxy
+    environment:
+      - FORWARD_SOCKS5=tor:9050 .
+    depends_on:
+      - tor
     networks:
       - cssite_network
     restart: unless-stopped
@@ -31,7 +45,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: cssite_backend_prod
-    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 300 --limit-request-line 8190 --limit-request-field_size 8190
     volumes:
       - static_files:/app/staticfiles
       - media_files:/app/media
@@ -56,12 +70,12 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - GMS_KEY=${GMS_KEY}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS}
-      - YOUTUBE_PROXY_HTTP=socks5://tor:9050
-      - YOUTUBE_PROXY_HTTPS=socks5://tor:9050
+      - YOUTUBE_PROXY_HTTP=http://privoxy:8118
+      - YOUTUBE_PROXY_HTTPS=http://privoxy:8118
     depends_on:
       db:
         condition: service_healthy
-      tor:
+      privoxy:
         condition: service_started
     networks:
       - cssite_network
