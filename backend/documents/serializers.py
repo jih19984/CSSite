@@ -109,8 +109,8 @@ class DocumentUploadSerializer(serializers.ModelSerializer):
         if not value.name.lower().endswith('.pdf'):
             raise serializers.ValidationError("PDF 파일만 업로드 가능합니다.")
 
-        # 파일 크기 확인 (10MB)
-        max_size = 10 * 1024 * 1024  # 10MB
+        # 파일 크기 확인 (100MB)
+        max_size = 100 * 1024 * 1024  # 100MB
         if value.size > max_size:
             raise serializers.ValidationError(f"파일 크기는 {max_size // (1024*1024)}MB를 초과할 수 없습니다.")
 
