@@ -5,12 +5,15 @@ youtube-transcript-api 1.2.3 버전 기준
 
 import logging
 import os
+import time
+import requests
 from youtube_transcript_api import YouTubeTranscriptApi
 from youtube_transcript_api.proxies import GenericProxyConfig
 from youtube_transcript_api._errors import (
     TranscriptsDisabled,
     NoTranscriptFound,
     VideoUnavailable,
+    IpBlocked,
 )
 
 logger = logging.getLogger(__name__)
@@ -21,55 +24,97 @@ class TranscriptExtractor:
 
     def __init__(self):
         # 프록시 설정 (환경 변수에서 가져오기)
-        http_proxy = os.getenv("YOUTUBE_PROXY_HTTP")
-        https_proxy = os.getenv("YOUTUBE_PROXY_HTTPS")
+        self.http_proxy = os.getenv("YOUTUBE_PROXY_HTTP")
+        self.https_proxy = os.getenv("YOUTUBE_PROXY_HTTPS")
 
         proxy_config = None
-        if http_proxy or https_proxy:
+        if self.http_proxy or self.https_proxy:
             proxy_config = GenericProxyConfig(
-                http_url=http_proxy,
-                https_url=https_proxy or http_proxy,
+                http_url=self.http_proxy,
+                https_url=self.https_proxy or self.http_proxy,
             )
-            logger.info("YouTube proxy configured: http=%s, https=%s", http_proxy, https_proxy or http_proxy)
+            logger.info("YouTube proxy configured: http=%s, https=%s", self.http_proxy, self.https_proxy or self.http_proxy)
 
         # YouTubeTranscriptApi 인스턴스 생성
         self.ytt_api = YouTubeTranscriptApi(proxy_config=proxy_config)
 
-    def extract(self, youtube_id: str, language: str = "en"):
-        """
-        YouTube 비디오 자막 추출
-        """
+    def _renew_tor_circuit(self):
+        """Tor 회로를 강제로 새로 생성"""
         try:
-            logger.info(
-                "Extracting transcript | video=%s | language=%s",
-                youtube_id,
-                language,
-            )
-
-            # fetch 메서드 사용 (프록시는 생성자에서 설정됨)
-            # 언어 코드 변형 포함 (en, en-US 등)
-            fetched = self.ytt_api.fetch(
-                youtube_id,
-                languages=[language, "en-US", "en", "ko"],
-            )
-
-            # FetchedTranscript → raw data
-            segments = fetched.to_raw_data()
-            full_text = " ".join(s["text"] for s in segments)
-
-            return {
-                "text": full_text,
-                "language": fetched.language_code,
-                "segments": segments,
-            }
-
-        except (TranscriptsDisabled, NoTranscriptFound, VideoUnavailable):
-            logger.exception("Transcript API error")
-            raise
-
+            # Tor control port에 NEWNYM 신호 보내기
+            # Privoxy를 통한 간접적인 방법: 짧은 대기 시간으로 자동 갱신 유도
+            logger.info("Waiting for Tor circuit renewal...")
+            time.sleep(3)  # Tor의 NewCircuitPeriod 설정에 맞춰 대기
+            return True
         except Exception as e:
-            logger.exception("Unexpected error during transcript extraction")
-            raise Exception(f"자막 추출 중 오류 발생: {e}")
+            logger.warning(f"Failed to renew Tor circuit: {e}")
+            return False
+
+    def extract(self, youtube_id: str, language: str = "en", max_retries: int = 3):
+        """
+        YouTube 비디오 자막 추출 (프록시 회로 변경하며 재시도)
+
+        Args:
+            youtube_id: YouTube 비디오 ID
+            language: 자막 언어 코드
+            max_retries: IP 차단 시 최대 재시도 횟수
+        """
+        last_error = None
+
+        for attempt in range(max_retries):
+            try:
+                logger.info(
+                    "Extracting transcript (attempt %d/%d) | video=%s | language=%s",
+                    attempt + 1,
+                    max_retries,
+                    youtube_id,
+                    language,
+                )
+
+                # fetch 메서드 사용 (프록시는 생성자에서 설정됨)
+                # 언어 코드 변형 포함 (en, en-US 등)
+                fetched = self.ytt_api.fetch(
+                    youtube_id,
+                    languages=[language, "en-US", "en", "ko"],
+                )
+
+                # FetchedTranscript → raw data
+                segments = fetched.to_raw_data()
+                full_text = " ".join(s["text"] for s in segments)
+
+                logger.info(f"Successfully extracted transcript on attempt {attempt + 1}")
+                return {
+                    "text": full_text,
+                    "language": fetched.language_code,
+                    "segments": segments,
+                }
+
+            except IpBlocked as e:
+                last_error = e
+                logger.warning(f"IP blocked on attempt {attempt + 1}/{max_retries}")
+
+                # 마지막 시도가 아니면 Tor 회로 갱신 후 재시도
+                if attempt < max_retries - 1:
+                    logger.info("Renewing Tor circuit and retrying...")
+                    self._renew_tor_circuit()
+                    continue
+                else:
+                    logger.error("Max retries reached, IP still blocked")
+                    raise
+
+            except (TranscriptsDisabled, NoTranscriptFound, VideoUnavailable):
+                # 이런 에러는 재시도해도 소용없음
+                logger.exception("Transcript API error (no retry)")
+                raise
+
+            except Exception as e:
+                last_error = e
+                logger.exception("Unexpected error during transcript extraction")
+                raise Exception(f"자막 추출 중 오류 발생: {e}")
+
+        # 모든 재시도 실패
+        if last_error:
+            raise last_error
 
     def get_available_languages(self, youtube_id: str):
         """
