@@ -73,6 +73,17 @@ def _load_proxies_from_webshare():
             parts = line.split(':')
             if len(parts) == 2:
                 host, port = parts
+
+                # 포트 번호 검증 (1-65535)
+                try:
+                    port_num = int(port)
+                    if not (1 <= port_num <= 65535):
+                        logger.warning(f"Invalid port number on line {idx+1}: {port} (must be 1-65535)")
+                        continue
+                except ValueError:
+                    logger.warning(f"Invalid port format on line {idx+1}: {port}")
+                    continue
+
                 proxy_url = f"http://{host}:{port}"
                 proxies.append(proxy_url)
                 logger.debug(f"Parsed proxy #{idx+1}: {proxy_url}")
