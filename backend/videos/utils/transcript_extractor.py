@@ -24,16 +24,26 @@ class TranscriptExtractor:
 
     def __init__(self):
         # 프록시 설정 (환경 변수에서 가져오기)
+        # SOCKS5 프록시 직접 지원 (Tor)
+        self.socks_proxy = os.getenv("YOUTUBE_PROXY_SOCKS5")  # socks5://tor:9050
         self.http_proxy = os.getenv("YOUTUBE_PROXY_HTTP")
         self.https_proxy = os.getenv("YOUTUBE_PROXY_HTTPS")
 
         proxy_config = None
-        if self.http_proxy or self.https_proxy:
+        if self.socks_proxy:
+            # SOCKS5 프록시 사용 (Tor 직접 연결)
+            proxy_config = GenericProxyConfig(
+                http_url=self.socks_proxy,
+                https_url=self.socks_proxy,
+            )
+            logger.info("YouTube SOCKS5 proxy configured: %s", self.socks_proxy)
+        elif self.http_proxy or self.https_proxy:
+            # HTTP 프록시 사용 (Privoxy)
             proxy_config = GenericProxyConfig(
                 http_url=self.http_proxy,
                 https_url=self.https_proxy or self.http_proxy,
             )
-            logger.info("YouTube proxy configured: http=%s, https=%s", self.http_proxy, self.https_proxy or self.http_proxy)
+            logger.info("YouTube HTTP proxy configured: http=%s, https=%s", self.http_proxy, self.https_proxy or self.http_proxy)
 
         # YouTubeTranscriptApi 인스턴스 생성
         self.ytt_api = YouTubeTranscriptApi(proxy_config=proxy_config)

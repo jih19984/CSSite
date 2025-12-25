@@ -23,23 +23,12 @@ services:
     image: dperson/torproxy
     container_name: cssite_tor_proxy
     environment:
-      - TOR_NewCircuitPeriod=60
-      - TOR_MaxCircuitDirtiness=600
+      - TOR_NewCircuitPeriod=0  # Disable automatic rotation
+      - TOR_MaxCircuitDirtiness=0  # Disable automatic rotation
       - CONTROL_PORT=9051  # Enable control port
     expose:
       - "9050"  # SOCKS5 port
       - "9051"  # Control port
-    networks:
-      - cssite_network
-    restart: unless-stopped
-
-  privoxy:
-    image: vimagick/privoxy
-    container_name: cssite_privoxy
-    environment:
-      - FORWARD_SOCKS5=tor:9050 .
-    depends_on:
-      - tor
     networks:
       - cssite_network
     restart: unless-stopped
@@ -74,12 +63,11 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - GMS_KEY=${GMS_KEY}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS}
-      - YOUTUBE_PROXY_HTTP=http://privoxy:8118
-      - YOUTUBE_PROXY_HTTPS=http://privoxy:8118
+      - YOUTUBE_PROXY_SOCKS5=socks5://tor:9050
     depends_on:
       db:
         condition: service_healthy
-      privoxy:
+      tor:
         condition: service_started
     networks:
       - cssite_network
