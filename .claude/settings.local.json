@@ -1,3 +1,15 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:7b9bd780d1aff4c0db64495087e09aa914ab8ab14a6d0b973f1741faa75976e2
-size 326
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m venv:*)",
+      "Bash(venvScriptsactivate)",
+      "Bash(pip install:*)",
+      "Bash(source:*)",
+      "Bash(python -m py_compile:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(docker-compose exec backend python manage.py shell:*)",
+      "Bash(glab mr create:*)"
+    ]
+  }
+}

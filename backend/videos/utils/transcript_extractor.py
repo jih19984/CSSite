@@ -13,7 +13,7 @@ from youtube_transcript_api._errors import (
     TranscriptsDisabled,
     NoTranscriptFound,
     VideoUnavailable,
-    IpBlocked,
+    RequestBlocked,
 )
 
 logger = logging.getLogger(__name__)
@@ -50,7 +50,7 @@ class TranscriptExtractor:
             logger.warning(f"Failed to renew Tor circuit: {e}")
             return False
 
-    def extract(self, youtube_id: str, language: str = "en", max_retries: int = 3):
+    def extract(self, youtube_id: str, language: str = "en", max_retries: int = 10):
         """
         YouTube 비디오 자막 추출 (프록시 회로 변경하며 재시도)
 
@@ -89,9 +89,9 @@ class TranscriptExtractor:
                     "segments": segments,
                 }
 
-            except IpBlocked as e:
+            except RequestBlocked as e:
                 last_error = e
-                logger.warning(f"IP blocked on attempt {attempt + 1}/{max_retries}")
+                logger.warning(f"Request blocked on attempt {attempt + 1}/{max_retries}")
 
                 # 마지막 시도가 아니면 Tor 회로 갱신 후 재시도
                 if attempt < max_retries - 1:
@@ -99,7 +99,7 @@ class TranscriptExtractor:
                     self._renew_tor_circuit()
                     continue
                 else:
-                    logger.error("Max retries reached, IP still blocked")
+                    logger.error("Max retries reached, request still blocked")
                     raise
 
             except (TranscriptsDisabled, NoTranscriptFound, VideoUnavailable):

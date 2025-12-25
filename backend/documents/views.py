@@ -154,9 +154,10 @@ class DocumentViewSet(viewsets.ModelViewSet):
         document = self.get_object()
 
         if document.extraction_status == Document.ExtractionStatus.COMPLETED:
+            logger.info(f"Document {document.id} already has extracted text")
             return Response(
-                {'detail': '이미 텍스트가 추출되어 있습니다'},
-                status=status.HTTP_400_BAD_REQUEST
+                DocumentDetailSerializer(document).data,
+                status=status.HTTP_200_OK
             )
 
         logger.info(f"Starting synchronous text extraction for document {document.id}")

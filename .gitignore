@@ -492,3 +492,6 @@ backups/
 postgres_data/
 static_files/
 media_files/
+
+# Claude Code settings
+.claude/
