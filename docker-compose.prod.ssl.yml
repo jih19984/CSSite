@@ -19,6 +19,13 @@ services:
       - cssite_network
     restart: unless-stopped
 
+  tor:
+    image: dperson/torproxy
+    container_name: cssite_tor_proxy
+    networks:
+      - cssite_network
+    restart: unless-stopped
+
   backend:
     build:
       context: ./backend
@@ -49,29 +56,13 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - GMS_KEY=${GMS_KEY}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS}
+      - YOUTUBE_PROXY_HTTP=socks5://tor:9050
+      - YOUTUBE_PROXY_HTTPS=socks5://tor:9050
     depends_on:
       db:
         condition: service_healthy
-    networks:
-      - cssite_network
-    restart: unless-stopped
-
-  nginx:
-    image: nginx:alpine
-    container_name: cssite_nginx
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/ssl.conf:/etc/nginx/conf.d/ssl.conf:ro
-      - ./certbot/conf:/etc/letsencrypt:ro
-      - ./certbot/www:/var/www/certbot:ro
-      - static_files:/var/www/static:ro
-      - media_files:/var/www/media:ro
-      - frontend_build:/usr/share/nginx/html:ro
-    depends_on:
-      - backend
+      tor:
+        condition: service_started
     networks:
       - cssite_network
     restart: unless-stopped
@@ -79,12 +70,19 @@ services:
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
-      target: build
-    container_name: cssite_frontend_build
+      dockerfile: Dockerfile.ssl
+    container_name: cssite_frontend_prod
+    ports:
+      - "80:80"
+      - "443:443"
     volumes:
-      - frontend_build:/app/dist
-    command: "true"  # 빌드만 수행
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    depends_on:
+      - backend
+    networks:
+      - cssite_network
+    restart: unless-stopped
 
   certbot:
     image: certbot/certbot
@@ -102,4 +100,3 @@ volumes:
   postgres_data:
   static_files:
   media_files:
-  frontend_build:
