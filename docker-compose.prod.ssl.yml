@@ -49,6 +49,9 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - GMS_KEY=${GMS_KEY}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS}
+      - WEBSHARE_PROXY_USERNAME=${WEBSHARE_PROXY_USERNAME}
+      - WEBSHARE_PROXY_PASSWORD=${WEBSHARE_PROXY_PASSWORD}
+
     depends_on:
       db:
         condition: service_healthy
