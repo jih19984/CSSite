@@ -9,6 +9,7 @@ import logging
 import os
 import time
 import random
+import requests
 from youtube_transcript_api import YouTubeTranscriptApi
 from youtube_transcript_api.proxies import GenericProxyConfig
 from youtube_transcript_api._errors import (
@@ -20,27 +21,75 @@ from youtube_transcript_api._errors import (
 
 logger = logging.getLogger(__name__)
 
-# Webshare residential proxy pool
-WEBSHARE_PROXIES = [
-    "http://ytlxjkcf:46tevoss8825@142.111.48.253:7030",
-    "http://ytlxjkcf:46tevoss8825@31.59.20.176:6754",
-    "http://ytlxjkcf:46tevoss8825@23.95.150.145:6114",
-    "http://ytlxjkcf:46tevoss8825@198.23.239.134:6540",
-    "http://ytlxjkcf:46tevoss8825@107.172.163.27:6543",
-    "http://ytlxjkcf:46tevoss8825@198.105.121.200:6462",
-    "http://ytlxjkcf:46tevoss8825@64.137.96.74:6641",
-    "http://ytlxjkcf:46tevoss8825@84.247.60.125:6095",
-    "http://ytlxjkcf:46tevoss8825@216.10.27.159:6837",
-    "http://ytlxjkcf:46tevoss8825@142.111.67.146:5611",
+# Webshare API URL (환경변수에서 가져오거나 기본값 사용)
+WEBSHARE_API_URL = os.getenv(
+    "WEBSHARE_PROXY_LIST_URL",
+    "https://proxy.webshare.io/api/v2/proxy/list/download/suznebgayaclwpxorcxstvbzlzusatvrepwhqwlk/-/any/sourceip/direct/-/?plan_id=12483221"
+)
+
+# Fallback: 하드코딩된 프록시 리스트 (API 실패 시 사용, IP whitelist)
+FALLBACK_PROXIES = [
+    "http://142.111.48.253:7030",
+    "http://31.59.20.176:6754",
+    "http://23.95.150.145:6114",
+    "http://198.23.239.134:6540",
+    "http://107.172.163.27:6543",
+    "http://198.105.121.200:6462",
+    "http://64.137.96.74:6641",
+    "http://84.247.60.125:6095",
+    "http://216.10.27.159:6837",
+    "http://142.111.67.146:5611",
 ]
+
+
+def _load_proxies_from_webshare():
+    """
+    Webshare API에서 프록시 리스트 다운로드
+
+    IP whitelist 방식이므로 인증 불필요
+
+    Returns:
+        list: 프록시 URL 리스트 (형식: http://host:port)
+    """
+    try:
+        logger.info(f"Fetching proxy list from Webshare API...")
+        response = requests.get(WEBSHARE_API_URL, timeout=10)
+        response.raise_for_status()
+
+        # 응답 파싱 (형식: host:port)
+        proxies = []
+        for line in response.text.strip().split('\n'):
+            line = line.strip()
+            if not line:
+                continue
+
+            # host:port 형식 파싱
+            parts = line.split(':')
+            if len(parts) == 2:
+                host, port = parts
+                proxy_url = f"http://{host}:{port}"
+                proxies.append(proxy_url)
+
+        if proxies:
+            logger.info(f"Successfully loaded {len(proxies)} proxies from Webshare API")
+            return proxies
+        else:
+            logger.warning("No proxies found in Webshare API response")
+            return FALLBACK_PROXIES
+
+    except Exception as e:
+        logger.warning(f"Failed to load proxies from Webshare API: {e}")
+        logger.info(f"Using fallback proxy list ({len(FALLBACK_PROXIES)} proxies)")
+        return FALLBACK_PROXIES
 
 
 class TranscriptExtractor:
     """YouTube 자막 추출기"""
 
     def __init__(self):
-        # Webshare residential proxy pool 사용
-        self.proxy_pool = WEBSHARE_PROXIES.copy()
+        # Webshare API에서 프록시 리스트 로드
+        proxy_list = _load_proxies_from_webshare()
+        self.proxy_pool = proxy_list.copy()
         random.shuffle(self.proxy_pool)  # 프록시 순서를 무작위로 섞음
         self.proxy_index = 0
 
@@ -59,9 +108,8 @@ class TranscriptExtractor:
         proxy_url = self.proxy_pool[self.proxy_index]
         self.proxy_index = (self.proxy_index + 1) % len(self.proxy_pool)
 
-        # 프록시 정보 로깅 (비밀번호 마스킹)
-        masked_url = proxy_url.replace("46tevoss8825", "***")
-        logger.info(f"Using proxy {self.proxy_index}/{len(self.proxy_pool)}: {masked_url}")
+        # 프록시 정보 로깅 (IP whitelist 방식이므로 인증정보 없음)
+        logger.info(f"Using proxy {self.proxy_index}/{len(self.proxy_pool)}: {proxy_url}")
 
         return proxy_url
 
