@@ -33,7 +33,7 @@ class TranscriptExtractor:
 
         # 프록시가 설정되어 있으면 사용, 없으면 None
         self.proxies = proxies if proxies else None
-        self.ytt_api = YouTubeTranscriptApi(proxies=self.proxies)
+        self.ytt_api = YouTubeTranscriptApi()
 
     def extract(self, youtube_id: str, language: str = "en"):
         """
@@ -50,6 +50,7 @@ class TranscriptExtractor:
             fetched = self.ytt_api.fetch(
                 youtube_id,
                 languages=[language, "ko", "en"],
+                proxies=self.proxies,
             )
 
             # FetchedTranscript → raw data
@@ -75,7 +76,7 @@ class TranscriptExtractor:
         사용 가능한 자막 언어 목록 반환
         """
         try:
-            transcript_list = self.ytt_api.list(youtube_id)
+            transcript_list = self.ytt_api.list(youtube_id, proxies=self.proxies)
             result = []
 
             for transcript in transcript_list:
