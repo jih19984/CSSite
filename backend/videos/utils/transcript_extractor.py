@@ -29,24 +29,26 @@ class TranscriptExtractor:
         self.http_proxy = os.getenv("YOUTUBE_PROXY_HTTP")
         self.https_proxy = os.getenv("YOUTUBE_PROXY_HTTPS")
 
-        proxy_config = None
+        # 프록시 설정 저장 (재사용을 위해)
+        self._proxy_config = None
         if self.socks_proxy:
             # SOCKS5 프록시 사용 (Tor 직접 연결)
-            proxy_config = GenericProxyConfig(
+            self._proxy_config = GenericProxyConfig(
                 http_url=self.socks_proxy,
                 https_url=self.socks_proxy,
             )
             logger.info("YouTube SOCKS5 proxy configured: %s", self.socks_proxy)
         elif self.http_proxy or self.https_proxy:
             # HTTP 프록시 사용 (Privoxy)
-            proxy_config = GenericProxyConfig(
+            self._proxy_config = GenericProxyConfig(
                 http_url=self.http_proxy,
                 https_url=self.https_proxy or self.http_proxy,
             )
             logger.info("YouTube HTTP proxy configured: http=%s, https=%s", self.http_proxy, self.https_proxy or self.http_proxy)
 
-        # YouTubeTranscriptApi 인스턴스 생성
-        self.ytt_api = YouTubeTranscriptApi(proxy_config=proxy_config)
+        # 초기에는 프록시 없이 시작 (retry 전략을 위해)
+        self._proxy_enabled = False
+        self.ytt_api = YouTubeTranscriptApi(proxy_config=None)
 
     def _renew_tor_circuit(self):
         """Tor 회로를 강제로 새로 생성"""
@@ -101,18 +103,17 @@ class TranscriptExtractor:
                 # 프록시 사용 여부 결정
                 use_proxy = attempt >= use_proxy_after_attempt
 
-                if use_proxy and not self.ytt_api.proxies:
-                    # 프록시 활성화 (처음에는 없었지만 이제 추가)
+                # 프록시 상태 전환
+                if use_proxy and not self._proxy_enabled:
+                    # 프록시 활성화
                     logger.info(f"Attempt {attempt + 1}: Enabling Tor proxy")
-                    proxy_config = GenericProxyConfig(
-                        http_url=self.http_proxy,
-                        https_url=self.https_proxy or self.http_proxy,
-                    )
-                    self.ytt_api = YouTubeTranscriptApi(proxy_config=proxy_config)
-                elif not use_proxy and self.ytt_api.proxies:
+                    self.ytt_api = YouTubeTranscriptApi(proxy_config=self._proxy_config)
+                    self._proxy_enabled = True
+                elif not use_proxy and self._proxy_enabled:
                     # 프록시 비활성화 (다시 직접 연결)
                     logger.info(f"Attempt {attempt + 1}: Using direct connection (no proxy)")
                     self.ytt_api = YouTubeTranscriptApi(proxy_config=None)
+                    self._proxy_enabled = False
 
                 logger.info(
                     "Extracting transcript (attempt %d/%d) | video=%s | language=%s | proxy=%s",
