@@ -34,7 +34,6 @@
           <option value="-published_at">최신순</option>
           <option value="published_at">오래된순</option>
           <option value="-review_count">댓글 많은 순</option>
-          <option value="-created_at">등록순</option>
         </select>
       </div>
     </div>

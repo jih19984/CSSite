@@ -35,7 +35,7 @@ class PaperViewSet(viewsets.ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['category', 'topics']
     search_fields = ['title', 'authors', 'summary']
-    ordering_fields = ['published_at', 'created_at', 'review_count']
+    ordering_fields = ['published_at', 'review_count']
     ordering = ['-published_at']
 
     def get_serializer_class(self):
