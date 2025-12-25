@@ -1,3 +1,2 @@
-# Only track large fixture JSON files with LFS, not package.json
-fixtures/**/*.json filter=lfs diff=lfs merge=lfs -text
-fixtures/embedding/* filter=lfs diff=lfs merge=lfs -text
+backend/fixtures/**/*.json filter=lfs diff=lfs merge=lfs -text
+backend/fixtures/embedding/* filter=lfs diff=lfs merge=lfs -text
